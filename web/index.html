@@ -3,1450 +3,298 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<meta name="theme-color" content="#1c1412">
+<meta name="theme-color" content="#2b1e19">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta property="og:title" content="🐾 내 무릎 위 고양이 (까미 & 인기 냥이 5종)">
-<meta property="og:description" content="배와 턱을 쓰다듬으면 그르렁~ 한눈팔면 내 손을 앙! 깨무는 고양이 케어 게임">
+<meta property="og:title" content="🐾 내 무릎 위 3D 고양이 (까미 & 인기 냥이 5종)">
+<meta property="og:description" content="닌텐독스 스타일 3D 고양이 케어 게임! 방 안을 돌아다니다 부르면 내 무릎에 올라와 골골송을 불러요.">
 <meta property="og:image" content="art/kkami_avatar.jpg">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="favicon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<title>까미와 고양이 쓰다듬기</title>
+<title>까미와 3D 고양이 쓰다듬기</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
   html, body {
     width: 100%; height: 100%; overflow: hidden;
-    background: #16100e;
+    background: #1b1310;
     font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
     touch-action: none;
     display: flex; align-items: center; justify-content: center;
   }
   #app {
     position: relative; width: 100%; height: 100%; overflow: hidden;
-    background: #1c1412;
+    background: #f5ebdf;
   }
   @media (min-width: 560px) {
     body {
-      background: radial-gradient(circle at center, #382720 0%, #140e0c 100%);
+      background: radial-gradient(circle at center, #3d2b22 0%, #160f0c 100%);
     }
     #app {
       width: min(100vw, calc(100vh * 0.57), 480px);
       height: min(100vh, 920px);
       border-radius: 28px;
-      box-shadow: 0 24px 68px rgba(0,0,0,0.68), 0 0 0 2px rgba(255,230,205,0.14);
+      box-shadow: 0 24px 68px rgba(0,0,0,0.68), 0 0 0 2px rgba(255,235,215,0.16);
     }
   }
-  .apk-dl-btn {
-    display: inline-flex; align-items: center; gap: 6px;
-    margin-top: 9px; padding: 6px 13px; border-radius: 99px;
-    background: #3a241b; color: #fff6ec; text-decoration: none;
-    font-size: 12px; font-weight: 800;
-    box-shadow: 0 3px 10px rgba(0,0,0,0.18);
-  }
-  .apk-dl-btn:active { transform: scale(0.96); }
 
-  /* ================= MENU SCREEN ================= */
+  #scene-canvas {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1;
+  }
+
+  /* ================= MENU SCREEN (Translucent over live 3D room!) ================= */
   #menu-screen {
     position: absolute; inset: 0; z-index: 20;
-    background: url('art/menu_bg.jpg') center center / cover no-repeat;
+    background: linear-gradient(180deg, rgba(34,22,16,0.46) 0%, rgba(34,22,16,0.28) 35%, rgba(24,15,12,0.68) 100%);
+    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
     display: flex; flex-direction: column;
-    transition: opacity 0.32s ease, transform 0.32s ease;
+    transition: opacity 0.35s ease, transform 0.35s ease;
   }
   #menu-screen.hidden { opacity: 0; pointer-events: none; transform: scale(1.04); }
-  .menu-backdrop {
-    position: absolute; inset: 0;
-    background: linear-gradient(180deg, rgba(28,18,14,0.52) 0%, rgba(28,18,14,0.35) 40%, rgba(22,14,11,0.72) 100%);
-  }
+
   .menu-header {
-    position: relative; z-index: 2;
-    margin: max(18px, env(safe-area-inset-top)) 16px 10px;
-    padding: 16px 18px;
-    background: rgba(255, 249, 242, 0.94);
+    margin: max(16px, env(safe-area-inset-top)) 16px 10px;
+    padding: 15px 16px;
+    background: rgba(255, 250, 244, 0.95);
     border-radius: 24px;
-    box-shadow: 0 10px 28px rgba(0,0,0,0.28);
+    box-shadow: 0 10px 28px rgba(0,0,0,0.25);
     text-align: center;
-    border: 2px solid rgba(255, 222, 190, 0.9);
+    border: 2px solid rgba(255, 220, 185, 0.92);
   }
-  .menu-header h1 {
-    font-size: 24px; font-weight: 900; color: #3a241b; letter-spacing: -0.5px;
+  .menu-header h1 { font-size: 23px; font-weight: 900; color: #3a241b; letter-spacing: -0.5px; }
+  .menu-header p { margin-top: 5px; font-size: 12.5px; line-height: 1.44; color: #6b4c3e; font-weight: 700; }
+  .apk-dl-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    margin-top: 8px; padding: 6px 13px; border-radius: 99px;
+    background: #3a241b; color: #fff6ec; text-decoration: none;
+    font-size: 11.5px; font-weight: 800;
   }
-  .menu-header p {
-    margin-top: 6px; font-size: 13px; line-height: 1.45; color: #6e4f41; font-weight: 600;
-  }
+
   .cat-list {
-    position: relative; z-index: 2;
     flex: 1; overflow-y: auto;
-    padding: 6px 16px max(24px, env(safe-area-inset-bottom));
+    padding: 4px 16px max(22px, env(safe-area-inset-bottom));
     touch-action: pan-y;
-    display: flex; flex-direction: column; gap: 12px;
+    display: flex; flex-direction: column; gap: 11px;
   }
   .cat-card {
-    position: relative;
-    display: flex; align-items: center; gap: 13px;
-    padding: 13px 14px;
+    display: flex; align-items: center; gap: 12px;
+    padding: 12px 13px;
     background: rgba(255, 252, 249, 0.95);
     border-radius: 22px;
-    box-shadow: 0 8px 20px rgba(0,0,0,0.22);
+    box-shadow: 0 8px 20px rgba(0,0,0,0.20);
     border-left: 7px solid var(--accent, #f4934c);
     cursor: pointer;
-    transition: transform 0.14s ease, box-shadow 0.14s ease;
+    transition: transform 0.14s ease;
   }
   .cat-card.special {
-    background: linear-gradient(135deg, #fffaf0 0%, #fff0dc 100%);
-    box-shadow: 0 10px 26px rgba(245, 140, 56, 0.35), 0 0 0 2px rgba(246, 152, 72, 0.65);
+    background: linear-gradient(135deg, #fffaf0 0%, #ffefda 100%);
+    box-shadow: 0 10px 26px rgba(245, 140, 56, 0.36), 0 0 0 2px rgba(246, 152, 72, 0.72);
   }
   .cat-card:active { transform: scale(0.975); }
   .cat-avatar-wrap {
-    flex-shrink: 0; width: 82px; height: 82px; border-radius: 20px;
+    flex-shrink: 0; width: 76px; height: 76px; border-radius: 19px;
     padding: 3px; background: var(--accent, #f4934c);
-    box-shadow: 0 4px 12px rgba(0,0,0,0.16);
   }
-  .cat-avatar-wrap img {
-    width: 100%; height: 100%; object-fit: cover; border-radius: 17px; display: block;
-  }
+  .cat-avatar-wrap img { width: 100%; height: 100%; object-fit: cover; border-radius: 16px; display: block; }
   .cat-info { flex: 1; min-width: 0; }
   .cat-badge {
     display: inline-block; padding: 2px 9px; border-radius: 99px;
-    font-size: 11px; font-weight: 800; color: #fff;
-    background: var(--accent, #f4934c); margin-bottom: 4px;
+    font-size: 11px; font-weight: 800; color: #fff; background: var(--accent, #f4934c); margin-bottom: 3px;
   }
   .cat-title-row { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
-  .cat-name { font-size: 19px; font-weight: 900; color: #2d1c15; }
-  .cat-breed { font-size: 12px; font-weight: 700; color: #7e6256; }
+  .cat-name { font-size: 18px; font-weight: 900; color: #2d1c15; }
+  .cat-breed { font-size: 11.5px; font-weight: 700; color: #7e6256; }
   .cat-desc {
-    margin-top: 4px; font-size: 12px; line-height: 1.38; color: #594339;
+    margin-top: 3px; font-size: 12px; line-height: 1.36; color: #594339;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
   .cat-go-btn {
-    flex-shrink: 0;
-    padding: 11px 12px; border-radius: 16px;
+    flex-shrink: 0; padding: 10px 11px; border-radius: 15px;
     background: var(--accent, #f4934c); color: #fff;
-    font-weight: 900; font-size: 13px; text-align: center; line-height: 1.2;
-    box-shadow: 0 4px 10px rgba(0,0,0,0.16);
+    font-weight: 900; font-size: 12.5px; text-align: center; line-height: 1.2;
   }
 
-  /* ================= PLAY SCREEN ================= */
-  #play-screen {
-    position: absolute; inset: 0; z-index: 10;
-    overflow: hidden;
-  }
-  #stage-wrap {
-    position: absolute; inset: 0;
-    will-change: transform;
-  }
-  #gl-canvas {
-    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
-  }
-  #zone-overlay {
-    position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0;
-    transition: opacity 0.25s ease;
-  }
-  #zone-overlay.visible { opacity: 1; }
+  /* ================= IN-GAME HUD & NINTENDOGS ACTION DOCKS ================= */
+  .hidden { display: none !important; }
 
-  /* Watch Vignette & Bite Flash */
+  #top-hud {
+    position: absolute; left: 12px; right: 12px;
+    top: max(12px, env(safe-area-inset-top));
+    z-index: 10;
+    background: rgba(34, 23, 19, 0.78);
+    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+    border-radius: 20px; padding: 10px 12px;
+    border: 1px solid rgba(255,255,255,0.18);
+    color: #fff;
+  }
+  .hud-row1 { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .hud-btn {
+    background: rgba(255,255,255,0.18); border: none; color: #fff;
+    padding: 7px 11px; border-radius: 12px; font-size: 12.5px; font-weight: 800; cursor: pointer;
+  }
+  .hud-btn:active { transform: scale(0.94); }
+  .hud-cat-name { font-size: 18px; font-weight: 900; text-align: center; flex: 1; white-space: nowrap; }
+  .mood-pill {
+    padding: 6px 11px; border-radius: 99px; font-size: 12px; font-weight: 900;
+    background: #4dad78; color: #fff; white-space: nowrap;
+  }
+  .affection-bar-bg {
+    position: relative; height: 22px; margin-top: 8px;
+    background: rgba(0,0,0,0.45); border-radius: 11px; overflow: hidden;
+  }
+  .affection-bar-fill {
+    position: absolute; left: 0; top: 0; bottom: 0; width: 22%;
+    background: linear-gradient(90deg, #ff7eb3 0%, #ff6584 55%, #ffb86c 100%);
+    border-radius: 11px; transition: width 0.16s linear;
+  }
+  .affection-bar-label {
+    position: relative; z-index: 1; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11.5px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.65);
+  }
+
+  /* Nintendogs Bottom Action Buttons */
+  .action-dock {
+    position: absolute; left: 14px; right: 14px;
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 76px);
+    z-index: 10;
+    display: flex; justify-content: center; gap: 9px;
+  }
+  .dock-btn {
+    flex: 1; max-width: 150px;
+    padding: 11px 8px; border-radius: 18px; border: 2px solid rgba(255,255,255,0.85);
+    background: rgba(255, 248, 238, 0.94);
+    color: #3a241b; font-size: 13px; font-weight: 900;
+    box-shadow: 0 6px 18px rgba(0,0,0,0.22);
+    cursor: pointer; text-align: center;
+    transition: transform 0.12s ease;
+  }
+  .dock-btn.primary {
+    background: linear-gradient(135deg, #ff9950 0%, #ff6f61 100%);
+    color: #fff; border-color: #ffe4cc;
+  }
+  .dock-btn:active { transform: scale(0.94); }
+
+  /* Watch Focus Alert Panel */
+  #watch-panel {
+    position: absolute; left: 14px; right: 14px;
+    bottom: calc(max(14px, env(safe-area-inset-bottom)) + 132px);
+    z-index: 11; pointer-events: none;
+    background: rgba(56, 12, 12, 0.90);
+    border: 2px solid rgba(255, 194, 76, 0.94);
+    border-radius: 18px; padding: 9px 14px;
+    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
+    display: none;
+  }
+  .watch-title { font-size: 13px; font-weight: 900; color: #ffe57f; text-align: center; margin-bottom: 6px; }
+  .watch-care-bg { position: relative; height: 17px; background: rgba(0,0,0,0.55); border-radius: 9px; overflow: hidden; }
+  .watch-care-fill { position: absolute; left: 0; top: 0; bottom: 0; width: 0%; background: linear-gradient(90deg, #43e97b 0%, #38f9d7 100%); }
+  .watch-care-txt { position: relative; z-index: 1; font-size: 10.5px; font-weight: 800; color: #fff; text-align: center; line-height: 17px; }
+  .watch-time-bg { height: 6px; margin-top: 5px; background: rgba(0,0,0,0.45); border-radius: 3px; overflow: hidden; }
+  .watch-time-fill { height: 100%; width: 100%; background: #ff5252; }
+
+  /* Speech Bubble */
+  .speech-bubble {
+    position: absolute; left: 14px; right: 14px;
+    bottom: max(14px, env(safe-area-inset-bottom));
+    z-index: 10; pointer-events: none;
+    background: rgba(30, 20, 17, 0.84);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    border-radius: 20px; padding: 12px 15px;
+    border: 1.5px solid rgba(255, 232, 210, 0.28);
+    text-align: center; color: #fff9f2;
+    font-size: 13.5px; font-weight: 800; line-height: 1.40;
+    box-shadow: 0 8px 22px rgba(0,0,0,0.32);
+  }
+
+  /* Effects & Hand */
   #watch-vignette {
-    position: absolute; inset: 0; pointer-events: none; opacity: 0;
-    box-shadow: inset 0 0 95px 28px rgba(245, 68, 38, 0.78);
+    position: absolute; inset: 0; z-index: 5; pointer-events: none; opacity: 0;
+    box-shadow: inset 0 0 90px 26px rgba(245, 68, 38, 0.78);
     transition: opacity 0.18s ease;
   }
   #bite-flash {
-    position: absolute; inset: 0; pointer-events: none; opacity: 0;
-    background: radial-gradient(circle, rgba(255,70,70,0.22) 20%, rgba(255,32,32,0.72) 100%);
+    position: absolute; inset: 0; z-index: 8; pointer-events: none; opacity: 0;
+    background: radial-gradient(circle, rgba(255,70,70,0.20) 20%, rgba(255,32,32,0.72) 100%);
   }
-
-  /* Particles & Hand */
-  #vfx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+  #vfx-layer { position: absolute; inset: 0; z-index: 7; pointer-events: none; overflow: hidden; }
   .vfx-item {
     position: absolute; width: 42px; height: 42px; margin-left: -21px; margin-top: -21px;
     pointer-events: none; will-change: transform, opacity;
   }
   #player-hand {
-    position: absolute; left: 50%; top: 75%;
-    width: 210px; height: 262px;
-    margin-left: -105px; margin-top: -62px; /* fingertip near touch point */
+    position: absolute; left: 50%; top: 80%;
+    width: 195px; height: 244px;
+    margin-left: -97px; margin-top: -58px;
     pointer-events: none; z-index: 6;
     transform-origin: 50% 82%;
+    opacity: 0;
     will-change: transform, left, top, opacity;
-    transition: opacity 0.2s ease;
-  }
-
-  /* Top HUD */
-  .top-hud {
-    position: absolute; left: 12px; right: 12px;
-    top: max(12px, env(safe-area-inset-top));
-    z-index: 8;
-    background: rgba(28, 19, 17, 0.76);
-    backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
-    border-radius: 20px; padding: 10px 12px;
-    border: 1px solid rgba(255,255,255,0.15);
-    color: #fff;
-  }
-  .hud-row1 {
-    display: flex; align-items: center; justify-content: space-between; gap: 6px;
-  }
-  .hud-btn {
-    background: rgba(255,255,255,0.16); border: none; color: #fff;
-    padding: 7px 11px; border-radius: 12px; font-size: 13px; font-weight: 800;
-    cursor: pointer;
-  }
-  .hud-btn:active { transform: scale(0.94); }
-  .hud-btn.active-hint { background: rgba(255, 196, 82, 0.42); color: #fff6d6; }
-  .hud-cat-name { font-size: 18px; font-weight: 900; text-align: center; flex: 1; white-space: nowrap; }
-  .mood-pill {
-    padding: 6px 11px; border-radius: 99px; font-size: 12px; font-weight: 900;
-    background: #4dad78; color: #fff; white-space: nowrap;
-    transition: background 0.2s ease;
-  }
-  .affection-bar-bg {
-    position: relative; height: 24px; margin-top: 8px;
-    background: rgba(0,0,0,0.46); border-radius: 12px; overflow: hidden;
-  }
-  .affection-bar-fill {
-    position: absolute; left: 0; top: 0; bottom: 0; width: 18%;
-    background: linear-gradient(90deg, #ff7eb3 0%, #ff6584 55%, #ffb86c 100%);
-    border-radius: 12px; transition: width 0.15s linear;
-  }
-  .affection-bar-label {
-    position: relative; z-index: 1; height: 100%;
-    display: flex; align-items: center; justify-content: center;
-    font-size: 12px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.65);
-  }
-
-  /* Watch Focus Alert Panel (placed right above bottom speech bubble so cat's glaring eyes stay 100% visible!) */
-  #watch-panel {
-    position: absolute; left: 14px; right: 14px;
-    bottom: calc(max(16px, env(safe-area-inset-bottom)) + 84px);
-    z-index: 9; pointer-events: none;
-    background: rgba(54, 12, 12, 0.88);
-    border: 2px solid rgba(255, 190, 72, 0.92);
-    border-radius: 18px; padding: 9px 14px;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.45);
-    display: none;
-    animation: popIn 0.2s cubic-bezier(0.2, 1.3, 0.4, 1);
-  }
-  @keyframes popIn {
-    from { transform: scale(0.86); opacity: 0; }
-    to { transform: scale(1); opacity: 1; }
-  }
-  .watch-title {
-    font-size: 13.5px; font-weight: 900; color: #ffe57f; text-align: center; margin-bottom: 7px;
-  }
-  .watch-care-bg {
-    position: relative; height: 18px; background: rgba(0,0,0,0.55); border-radius: 9px; overflow: hidden;
-  }
-  .watch-care-fill {
-    position: absolute; left: 0; top: 0; bottom: 0; width: 0%;
-    background: linear-gradient(90deg, #43e97b 0%, #38f9d7 100%);
-  }
-  .watch-care-txt {
-    position: relative; z-index: 1; font-size: 11px; font-weight: 800; color: #fff;
-    text-align: center; line-height: 18px; text-shadow: 0 1px 2px #000;
-  }
-  .watch-time-bg {
-    height: 7px; margin-top: 6px; background: rgba(0,0,0,0.45); border-radius: 4px; overflow: hidden;
-  }
-  .watch-time-fill {
-    height: 100%; width: 100%; background: #ff5252;
-  }
-
-  /* Bottom Speech Bubble */
-  .speech-bubble {
-    position: absolute; left: 14px; right: 14px;
-    bottom: max(16px, env(safe-area-inset-bottom));
-    z-index: 8; pointer-events: none;
-    background: rgba(26, 18, 16, 0.82);
-    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
-    border-radius: 20px; padding: 13px 16px;
-    border: 1.5px solid rgba(255, 232, 210, 0.24);
-    text-align: center; color: #fff9f2;
-    font-size: 14.5px; font-weight: 800; line-height: 1.42;
-    box-shadow: 0 8px 24px rgba(0,0,0,0.35);
   }
 </style>
 </head>
 <body>
 <div id="app">
-  <!-- MENU SCREEN -->
+  <canvas id="scene-canvas"></canvas>
+
+  <div id="watch-vignette"></div>
+  <div id="vfx-layer"></div>
+  <img id="player-hand" src="art/hand_pet.png" alt="hand">
+  <div id="bite-flash"></div>
+
+  <!-- MENU OVERLAY -->
   <div id="menu-screen">
-    <div class="menu-backdrop"></div>
     <div class="menu-header">
-      <h1>🐾 내 무릎 위 고양이</h1>
-      <p>배와 턱을 살살 쓰다듬으면 그르렁~ 골골송을 불러요!<br>주기적으로 쳐다볼 때 집중 안 하면 손을 앙! 깨물어요</p>
+      <h1>🐾 내 무릎 위 3D 고양이</h1>
+      <p>거실을 돌아다니는 고양이를 불러 내 무릎 위에 올려보세요!<br>배와 턱을 쓰다듬다 한눈팔면 3D로 달려들어 손을 앙! 깨물어요</p>
       <a class="apk-dl-btn" id="apk-dl-link" href="https://github.com/poloya6875/catgame/releases/latest/download/KkamiCatCare.apk">📲 안드로이드 앱(APK) 다운로드</a>
     </div>
     <div class="cat-list" id="cat-list"></div>
   </div>
 
-  <!-- PLAY SCREEN -->
-  <div id="play-screen">
-    <div id="stage-wrap">
-      <canvas id="gl-canvas"></canvas>
-      <canvas id="zone-overlay"></canvas>
-      <div id="watch-vignette"></div>
-      <div id="vfx-layer"></div>
-      <img id="player-hand" src="art/hand_pet.png" alt="hand">
-      <div id="bite-flash"></div>
+  <!-- IN-GAME HUD -->
+  <div id="top-hud" class="hidden">
+    <div class="hud-row1">
+      <button class="hud-btn" id="btn-back">← 고양이 변경</button>
+      <div class="hud-cat-name" id="hud-cat-name">까미</div>
+      <div class="mood-pill" id="mood-pill">거실 산책 😺</div>
+      <button class="hud-btn" id="btn-sound">🔊진동</button>
     </div>
+    <div class="affection-bar-bg">
+      <div class="affection-bar-fill" id="affection-fill"></div>
+      <div class="affection-bar-label" id="affection-label">💕 유대감 22% · Lv.1 초보 집사</div>
+    </div>
+  </div>
 
-    <div class="top-hud">
-      <div class="hud-row1">
-        <button class="hud-btn" id="btn-back">← 메뉴</button>
-        <div class="hud-cat-name" id="hud-cat-name">까미</div>
-        <div class="mood-pill" id="mood-pill">평온함 😺</div>
-        <button class="hud-btn" id="btn-zones" title="좋아하는 부위 보기">🐾부위</button>
-        <button class="hud-btn" id="btn-sound">🔊진동</button>
-      </div>
-      <div class="affection-bar-bg">
-        <div class="affection-bar-fill" id="affection-fill"></div>
-        <div class="affection-bar-label" id="affection-label">💕 골골송 행복도 18% · Lv.1 초보 집사</div>
-      </div>
-    </div>
+  <!-- ROOM MODE DOCK (Nintendogs actions!) -->
+  <div id="room-dock" class="action-dock hidden">
+    <button class="dock-btn primary" id="btn-call-lap">👋 무릎으로 부르기</button>
+    <button class="dock-btn" id="btn-toss-ball">🧶 털실공 놀이</button>
+    <button class="dock-btn" id="btn-feed-churu">🐟 츄르 주기</button>
+  </div>
 
-    <div id="watch-panel">
-      <div class="watch-title" id="watch-title">👀 집중 감시 중!! 멈추지 말고 배·턱을 문질러 주세요!</div>
-      <div class="watch-care-bg">
-        <div class="watch-care-fill" id="watch-care-fill"></div>
-        <div class="watch-care-txt">✨ 집중 쓰다듬기 달성 게이지</div>
-      </div>
-      <div class="watch-time-bg">
-        <div class="watch-time-fill" id="watch-time-fill"></div>
-      </div>
-    </div>
+  <!-- LAP MODE DOCK -->
+  <div id="lap-dock" class="action-dock hidden">
+    <button class="dock-btn" id="btn-put-down" style="max-width:210px;">🔽 바닥으로 내려놓기 (공놀이/간식)</button>
+  </div>
 
-    <div class="speech-bubble" id="speech-bubble">
-      까미의 통통한 분홍 배와 턱 밑을 손가락으로 살살 문질러 주세요! 💕
+  <!-- WATCH CHALLENGE PANEL -->
+  <div id="watch-panel">
+    <div class="watch-title">👀 집중 감시 중!! 멈추지 말고 배·턱을 문질러 주세요!</div>
+    <div class="watch-care-bg">
+      <div class="watch-care-fill" id="watch-care-fill"></div>
+      <div class="watch-care-txt">✨ 집중 쓰다듬기 달성 게이지</div>
     </div>
+    <div class="watch-time-bg">
+      <div class="watch-time-fill" id="watch-time-fill"></div>
+    </div>
+  </div>
+
+  <div class="speech-bubble" id="speech-bubble">
+    만나고 싶은 고양이를 선택해 주세요! 🐾
   </div>
 </div>
 
-<script>
-const CATS = [
-  {
-    id: 'kkami',
-    name: '까미',
-    breed: '카오스 스핑크스 · 우리집 주인공',
-    badge: '⭐ 우리집 까미',
-    special: true,
-    accent: '#f48c36',
-    purrPitch: 0.98, meowPitch: 1.02,
-    watchMin: 10.5, watchMax: 14.8, watchDur: 4.5,
-    desc: '코 위 주황 불꽃 무늬와 초록 눈동자! 통통하고 말랑한 분홍 배를 정성껏 문질러 주세요. 한눈팔면 바로 눈빛 레이저가 날아와요!',
-    happyLines: [
-      '그르렁... 골골골... 까미 배가 말랑말랑 녹아요 💕',
-      '음~ 역시 이 손길이지냥... 계속 쓰다듬어라냥~',
-      '골골송 폭발!! 까미 기분 최고다냥 🐾'
-    ],
-    watchLines: [
-      '👀 (찌릿!) 지금 손 멈췄냥?! 집중해서 제대로 케어해라!',
-      '👀 딴청 피우지 마라... 까미가 똑바로 지켜보고 있다냥!',
-      '👀 정성이 부족하다냥! 배랑 턱을 멈추지 말고 문질러!'
-    ],
-    passLines: [
-      '음~ 합격이다냥! 계속 그렇게 정성껏 모셔라 💕',
-      '골골골... 집중력 인정해 준다냥 😌'
-    ],
-    annoyLines: [
-      '먀악!! 까미 뒷발 젤리랑 꼬리는 건드리지 마라냥! 💢',
-      '애옹! 거긴 간지럽다냥! 통통한 배를 쓰다듬으라구! 💢'
-    ],
-    biteLines: [
-      '앙!! 💥 집중 안 해서 까미한테 손을 물렸어요!',
-      '하악—앙!! 💥 까미의 매운 송곳니 응징!! 딴청 금지!'
-    ],
-    zones: [
-      { type: 'chin',      x: 0.33, y: 0.23, w: 0.32, h: 0.09, label: '💕 턱 (최애)' },
-      { type: 'head',      x: 0.26, y: 0.08, w: 0.44, h: 0.15, label: '💕 머리' },
-      { type: 'frontpaws', x: 0.26, y: 0.32, w: 0.46, h: 0.10, label: '🐾 앞발' },
-      { type: 'belly',     x: 0.24, y: 0.42, w: 0.58, h: 0.29, label: '💖 통통 배 (최애!)' },
-      { type: 'hindpaws',  x: 0.20, y: 0.70, w: 0.50, h: 0.18, label: '💢 뒷발 주의!' },
-      { type: 'tail',      x: 0.48, y: 0.73, w: 0.40, h: 0.23, label: '💢 꼬리 주의!' }
-    ]
-  },
-  {
-    id: 'ragdoll',
-    name: '구름이',
-    breed: '렉돌 (Ragdoll)',
-    badge: '💎 인기 품종',
-    special: false,
-    accent: '#5c9ce6',
-    purrPitch: 0.92, meowPitch: 1.08,
-    watchMin: 12.0, watchMax: 16.5, watchDur: 4.8,
-    desc: '구름처럼 폭신폭신한 하얀 배털과 호수 같은 파란 눈! 품에 안기면 인형처럼 축 늘어지는 순둥이 개냥이예요.',
-    happyLines: [
-      '구름처럼 폭신폭신~ 골골송이 솔솔 나와요 ☁️💕',
-      '파란 눈이 스르륵... 너무 포근해서 잠이 온다냥~',
-      '폭신한 배털 문질문질 최고다냥 ♪'
-    ],
-    watchLines: [
-      '👀 어라? 왜 손을 멈추냥? 구름이 삐진다냥!',
-      '👀 집중해서 폭신한 털을 제대로 쓰다듬어 줘!'
-    ],
-    passLines: [
-      '헤헤~ 역시 내 집사 최고다냥 💙',
-      '골골골... 다시 스르륵 녹아내린다냥~'
-    ],
-    annoyLines: [
-      '먀앙! 구름이 분홍 젤리랑 꼬리털 엉킨다냥! 💢',
-      '거기 말구 폭신한 가슴이랑 배를 만져줘! 💢'
-    ],
-    biteLines: [
-      '앙!! 💥 순둥이 구름이도 무관심엔 깨문다냥!',
-      '아야!! 💥 집중 안 해서 구름이한테 앙 물렸어요!'
-    ],
-    zones: [
-      { type: 'chin',      x: 0.32, y: 0.24, w: 0.36, h: 0.09, label: '💕 턱' },
-      { type: 'head',      x: 0.26, y: 0.09, w: 0.48, h: 0.15, label: '💕 머리' },
-      { type: 'frontpaws', x: 0.25, y: 0.33, w: 0.50, h: 0.11, label: '🐾 앞발' },
-      { type: 'belly',     x: 0.22, y: 0.44, w: 0.56, h: 0.28, label: '💖 폭신 배' },
-      { type: 'hindpaws',  x: 0.12, y: 0.72, w: 0.74, h: 0.15, label: '💢 뒷발 주의!' },
-      { type: 'tail',      x: 0.45, y: 0.74, w: 0.48, h: 0.23, label: '💢 꼬리 주의!' }
-    ]
-  },
-  {
-    id: 'sphynx',
-    name: '모찌',
-    breed: '스핑크스 (Sphynx)',
-    badge: '🍑 찹쌀떡 피부',
-    special: false,
-    accent: '#ec7ca4',
-    purrPitch: 1.05, meowPitch: 1.12,
-    watchMin: 11.0, watchMax: 15.5, watchDur: 4.5,
-    desc: '따끈따끈 말랑한 복숭아빛 피부와 커다란 귀! 체온이 높아서 쓰다듬으면 손바닥까지 따뜻해지는 애교쟁이예요.',
-    happyLines: [
-      '따끈따끈 모찌 배~ 그르렁 진동이 손끝까지 전해져요 💕',
-      '골골골~ 따뜻한 손바닥 너무 좋다냥!',
-      '찹쌀떡처럼 말랑말랑~ 행복하다냥 ♪'
-    ],
-    watchLines: [
-      '👀 모찌 추워진다냥!! 빨리 손 안 움직이냥?!',
-      '👀 미간 주름 팍!! 정성껏 쓰다듬는지 감시 중이다냥!'
-    ],
-    passLines: [
-      '따뜻해졌다냥~ 골골골 합격! 🍑💕',
-      '역시 이 온기야냥~ 스르륵~'
-    ],
-    annoyLines: [
-      '먀악! 모찌 꼬리랑 발바닥은 예민하다냥! 💢',
-      '애옹! 말랑한 배랑 턱만 만져달라냥! 💢'
-    ],
-    biteLines: [
-      '앙!! 💥 모찌를 외롭게 해서 손가락을 물렸어요!',
-      '하악—앙!! 💥 제대로 케어 안 하면 또 깨문다냥!'
-    ],
-    zones: [
-      { type: 'chin',      x: 0.34, y: 0.29, w: 0.32, h: 0.08, label: '💕 턱' },
-      { type: 'head',      x: 0.26, y: 0.13, w: 0.48, h: 0.16, label: '💕 머리' },
-      { type: 'frontpaws', x: 0.28, y: 0.39, w: 0.44, h: 0.11, label: '🐾 앞발' },
-      { type: 'belly',     x: 0.26, y: 0.50, w: 0.48, h: 0.23, label: '💖 모찌 배' },
-      { type: 'hindpaws',  x: 0.26, y: 0.73, w: 0.46, h: 0.16, label: '💢 뒷발 주의!' },
-      { type: 'tail',      x: 0.46, y: 0.66, w: 0.30, h: 0.24, label: '💢 꼬리 주의!' }
-    ]
-  },
-  {
-    id: 'ksh',
-    name: '치즈',
-    breed: '코리안숏헤어 (치즈태비)',
-    badge: '🧀 국민 애교냥',
-    special: false,
-    accent: '#f0a632',
-    purrPitch: 1.00, meowPitch: 1.00,
-    watchMin: 11.5, watchMax: 16.0, watchDur: 4.6,
-    desc: '친근하고 통통한 대한민국 대표 치즈냥이! 턱 밑과 하얀 배를 긁어주면 입꼬리가 씰룩 올라가며 녹아내려요.',
-    happyLines: [
-      '골골골~ 치즈가 사르르 녹아서 치즈퐁듀가 됐어요 🧀💕',
-      '턱 밑 긁적긁적 너무 시원하다냥~',
-      '그르렁... 세상에서 내 집사 무릎이 제일 좋다냥!'
-    ],
-    watchLines: [
-      '👀 집사야!! 왜 대충 쓰다듬냥?! 집중해라냥!',
-      '👀 눈 부릅!! 손 멈추면 치즈 맹수 출동한다냥!'
-    ],
-    passLines: [
-      '냐하~ 성실한 쓰다듬기 아주 칭찬해! 🧀💕',
-      '골골골~ 다시 기분 좋아졌다냥~'
-    ],
-    annoyLines: [
-      '애옹!! 하얀 양말 뒷발 건드리지 마라냥! 💢',
-      '먀악! 줄무늬 꼬리 잡지 마라냥! 💢'
-    ],
-    biteLines: [
-      '앙!! 💥 치즈냥이 솜방망이+송곳니 콤보 작렬!!',
-      '아야!! 💥 딴청 피우다 치즈한테 손을 물렸어요!'
-    ],
-    zones: [
-      { type: 'chin',      x: 0.32, y: 0.23, w: 0.36, h: 0.09, label: '💕 턱' },
-      { type: 'head',      x: 0.26, y: 0.11, w: 0.48, h: 0.13, label: '💕 머리' },
-      { type: 'frontpaws', x: 0.26, y: 0.32, w: 0.48, h: 0.11, label: '🐾 앞발' },
-      { type: 'belly',     x: 0.22, y: 0.43, w: 0.56, h: 0.29, label: '💖 치즈 배' },
-      { type: 'hindpaws',  x: 0.14, y: 0.73, w: 0.72, h: 0.14, label: '💢 뒷발 주의!' },
-      { type: 'tail',      x: 0.46, y: 0.74, w: 0.46, h: 0.22, label: '💢 꼬리 주의!' }
-    ]
-  },
-  {
-    id: 'persian',
-    name: '설이',
-    breed: '페르시안 (Persian)',
-    badge: '👑 도도 공주님',
-    special: false,
-    accent: '#b388eb',
-    purrPitch: 1.08, meowPitch: 1.18,
-    watchMin: 9.5, watchMax: 14.0, watchDur: 4.2,
-    desc: '눈송이처럼 새하얗고 풍성한 털과 호박색 눈동자! 기품 있고 도도해서 조금만 소홀히 케어해도 단호하게 응징해요!',
-    happyLines: [
-      '그르렁~ 공주님 설이가 우아하게 골골송을 불러요 👑💕',
-      '보들보들 솜사탕 털~ 손길이 아주 마음에 든다냥~',
-      '골골골... 특별히 배 쓰다듬기를 허락하노라 ♪'
-    ],
-    watchLines: [
-      '👀 감히 공주님 케어를 멈추다니?! 똑바로 집중해라냥!',
-      '👀 (매서운 눈빛!) 정성껏 안 쓰다듬으면 깨물 거다냥!'
-    ],
-    passLines: [
-      '흥, 꽤 정성스럽군. 특별히 봐주겠다냥 👑💕',
-      '골골골... 계속 우아하게 쓰다듬도록 해라~'
-    ],
-    annoyLines: [
-      '먀아악!! 공주님 풍성한 꼬리털 구겨진다냥!! 💢',
-      '무례하다냥! 뒷발바닥 만지지 마라냥! 💢'
-    ],
-    biteLines: [
-      '앙!! 💥 설이 공주님의 단호한 송곳니 응징!!',
-      '아야!! 💥 집중 케어 실패! 공주님한테 물렸어요!'
-    ],
-    zones: [
-      { type: 'chin',      x: 0.32, y: 0.22, w: 0.36, h: 0.08, label: '💕 턱' },
-      { type: 'head',      x: 0.26, y: 0.11, w: 0.48, h: 0.12, label: '💕 머리' },
-      { type: 'frontpaws', x: 0.26, y: 0.31, w: 0.48, h: 0.12, label: '🐾 앞발' },
-      { type: 'belly',     x: 0.22, y: 0.43, w: 0.56, h: 0.27, label: '💖 솜사탕 배' },
-      { type: 'hindpaws',  x: 0.12, y: 0.70, w: 0.72, h: 0.14, label: '💢 뒷발 주의!' },
-      { type: 'tail',      x: 0.42, y: 0.68, w: 0.54, h: 0.28, label: '💢 꼬리 주의!' }
-    ]
-  }
-];
-
-// ================= HAPTICS BRIDGE =================
-const Haptics = {
-  enabled: true,
-  lastPurrMs: 0,
-  tickPurr(intensity, breathSwell) {
-    if (!this.enabled || intensity < 0.08) return;
-    const now = performance.now();
-    if (now - this.lastPurrMs < 46) return;
-    this.lastPurrMs = now;
-    const amp = Math.max(12, Math.min(85, Math.round((18 + 48 * intensity) * (0.55 + 0.45 * breathSwell))));
-    if (window.AndroidBridge && window.AndroidBridge.purrPulse) {
-      window.AndroidBridge.purrPulse(26, amp);
-    } else if (navigator.vibrate) {
-      navigator.vibrate(14);
-    }
-  },
-  watchAlert() {
-    if (!this.enabled) return;
-    if (window.AndroidBridge && window.AndroidBridge.watchAlert) {
-      window.AndroidBridge.watchAlert();
-    } else if (navigator.vibrate) {
-      navigator.vibrate([45, 65, 60]);
-    }
-  },
-  annoyTick() {
-    if (!this.enabled) return;
-    if (window.AndroidBridge && window.AndroidBridge.annoyTick) {
-      window.AndroidBridge.annoyTick();
-    } else if (navigator.vibrate) {
-      navigator.vibrate(50);
-    }
-  },
-  biteImpact() {
-    if (!this.enabled) return;
-    if (window.AndroidBridge && window.AndroidBridge.biteImpact) {
-      window.AndroidBridge.biteImpact();
-    } else if (navigator.vibrate) {
-      navigator.vibrate([95, 45, 130]);
-    }
-  }
-};
-
-// ================= WEB AUDIO ENGINE =================
-class SoundEngine {
-  constructor() {
-    this.ctx = null;
-    this.buffers = {};
-    this.bgmGain = null;
-    this.purrGain = null;
-    this.purrSource = null;
-    this.enabled = true;
-    this.purrPitch = 1.0;
-    this.meowPitch = 1.0;
-    this.initialized = false;
-  }
-
-  async unlockAndLoad() {
-    if (!this.ctx) {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      this.ctx = new AC();
-    }
-    if (this.ctx.state === 'suspended') {
-      await this.ctx.resume();
-    }
-    if (this.initialized) return;
-    this.initialized = true;
-
-    const files = ['bgm_cozy', 'purr_loop', 'meow_happy', 'trill_select', 'watch_alert', 'annoy_meow', 'bite_chomp', 'ui_tap'];
-    await Promise.all(files.map(async (name) => {
-      try {
-        const res = await fetch(`audio/${name}.wav`);
-        const arr = await res.arrayBuffer();
-        this.buffers[name] = await this.ctx.decodeAudioData(arr);
-      } catch (e) { console.warn('Audio load warn:', name, e); }
-    }));
-
-    if (this.buffers['bgm_cozy']) {
-      const src = this.ctx.createBufferSource();
-      src.buffer = this.buffers['bgm_cozy'];
-      src.loop = true;
-      this.bgmGain = this.ctx.createGain();
-      this.bgmGain.gain.value = this.enabled ? 0.28 : 0;
-      src.connect(this.bgmGain).connect(this.ctx.destination);
-      src.start(0);
-    }
-
-    if (this.buffers['purr_loop']) {
-      this.purrSource = this.ctx.createBufferSource();
-      this.purrSource.buffer = this.buffers['purr_loop'];
-      this.purrSource.loop = true;
-      this.purrGain = this.ctx.createGain();
-      this.purrGain.gain.value = 0;
-      this.purrSource.connect(this.purrGain).connect(this.ctx.destination);
-      this.purrSource.start(0);
-    }
-  }
-
-  setEnabled(on) {
-    this.enabled = on;
-    if (this.bgmGain) this.bgmGain.gain.value = on ? 0.28 : 0;
-    if (!on && this.purrGain) this.purrGain.gain.value = 0;
-  }
-
-  updatePurr(intensity, dt) {
-    if (!this.purrGain || !this.purrSource) return;
-    const target = this.enabled ? Math.min(1, Math.max(0, intensity)) * 0.92 : 0;
-    const cur = this.purrGain.gain.value;
-    this.purrGain.gain.value = cur + (target - cur) * Math.min(1, dt * 6);
-    this.purrSource.playbackRate.value = this.purrPitch * (0.94 + 0.12 * intensity);
-  }
-
-  stopPurr() {
-    if (this.purrGain) this.purrGain.gain.value = 0;
-  }
-
-  playSfx(name, pitch = 1.0, vol = 0.85) {
-    if (!this.enabled || !this.ctx || !this.buffers[name]) return;
-    if (this.ctx.state === 'suspended') this.ctx.resume();
-    const src = this.ctx.createBufferSource();
-    src.buffer = this.buffers[name];
-    src.playbackRate.value = pitch;
-    const g = this.ctx.createGain();
-    g.gain.value = vol;
-    src.connect(g).connect(this.ctx.destination);
-    src.start(0);
-  }
-}
-const Snd = new SoundEngine();
-
-// ================= 2.5D WEBGL MESH RENDERER =================
-class CatMeshRenderer {
-  constructor(canvas) {
-    this.canvas = canvas;
-    this.gl = canvas.getContext('webgl', { alpha: false, antialias: true });
-    this.gridX = 24;
-    this.gridY = 36;
-    this.texCache = {};
-    this.baseTex = null;
-    this.blendTex = null;
-    this.blendAlpha = 0;
-    this.initGl();
-  }
-
-  initGl() {
-    const gl = this.gl;
-    if (!gl) return;
-
-    const vs = `
-      attribute vec2 a_pos;
-      attribute vec2 a_uv;
-      varying vec2 v_uv;
-      void main() {
-        gl_Position = vec4(a_pos * 2.0 - 1.0, 0.0, 1.0);
-        v_uv = vec2(a_uv.x, 1.0 - a_uv.y);
-      }
-    `;
-    const fs = `
-      precision mediump float;
-      varying vec2 v_uv;
-      uniform sampler2D u_tex0;
-      uniform sampler2D u_tex1;
-      uniform float u_blend;
-      void main() {
-        vec4 c0 = texture2D(u_tex0, v_uv);
-        vec4 c1 = texture2D(u_tex1, v_uv);
-        gl_FragColor = mix(c0, c1, u_blend);
-      }
-    `;
-    const compile = (type, src) => {
-      const s = gl.createShader(type);
-      gl.shaderSource(s, src);
-      gl.compileShader(s);
-      return s;
-    };
-    const prog = gl.createProgram();
-    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
-    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
-    gl.linkProgram(prog);
-    gl.useProgram(prog);
-    this.prog = prog;
-
-    this.posBuf = gl.createBuffer();
-    this.uvBuf = gl.createBuffer();
-    this.idxBuf = gl.createBuffer();
-
-    const indices = [];
-    const stride = this.gridX + 1;
-    for (let y = 0; y < this.gridY; y++) {
-      for (let x = 0; x < this.gridX; x++) {
-        const i0 = y * stride + x;
-        const i1 = i0 + 1;
-        const i2 = i0 + stride;
-        const i3 = i2 + 1;
-        indices.push(i0, i2, i1, i1, i2, i3);
-      }
-    }
-    this.indexCount = indices.length;
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf);
-    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(indices), gl.STATIC_DRAW);
-
-    const vCount = (this.gridX + 1) * (this.gridY + 1);
-    this.verts = new Float32Array(vCount * 2);
-    this.uvs = new Float32Array(vCount * 2);
-
-    this.aPos = gl.getAttribLocation(prog, 'a_pos');
-    this.aUv = gl.getAttribLocation(prog, 'a_uv');
-    this.uTex0 = gl.getUniformLocation(prog, 'u_tex0');
-    this.uTex1 = gl.getUniformLocation(prog, 'u_tex1');
-    this.uBlend = gl.getUniformLocation(prog, 'u_blend');
-  }
-
-  loadTexture(url) {
-    if (this.texCache[url]) return Promise.resolve(this.texCache[url]);
-    const gl = this.gl;
-    return new Promise((resolve) => {
-      const tex = gl.createTexture();
-      gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([40,30,28,255]));
-      const img = new Image();
-      img.onload = () => {
-        gl.bindTexture(gl.TEXTURE_2D, tex);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img);
-        this.texCache[url] = tex;
-        resolve(tex);
-      };
-      img.src = url;
-    });
-  }
-
-  async preloadCat(catId) {
-    const states = ['idle', 'happy', 'watch', 'bite'];
-    await Promise.all(states.map(s => this.loadTexture(`art/${catId}_${s}.jpg`)));
-  }
-
-  resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const w = Math.floor(this.canvas.clientWidth * dpr);
-    const h = Math.floor(this.canvas.clientHeight * dpr);
-    if (this.canvas.width !== w || this.canvas.height !== h) {
-      this.canvas.width = w;
-      this.canvas.height = h;
-      if (this.gl) this.gl.viewport(0, 0, w, h);
-    }
-  }
-
-  getCoverCrop() {
-    const texAspect = 768 / 1376;
-    const scrAspect = (this.canvas.clientWidth || 1) / (this.canvas.clientHeight || 1);
-    let uMin = 0, uMax = 1, vMin = 0, vMax = 1;
-    if (scrAspect > texAspect) {
-      const visH = texAspect / scrAspect;
-      vMin = (1 - visH) * 0.5;
-      vMax = 1 - vMin;
-    } else {
-      const visW = scrAspect / texAspect;
-      uMin = (1 - visW) * 0.5;
-      uMax = 1 - uMin;
-    }
-    return { uMin, uMax, vMin, vMax };
-  }
-
-  render(params) {
-    const gl = this.gl;
-    if (!gl || !this.baseTex) return;
-    this.resize();
-
-    const { uMin, uMax, vMin, vMax } = this.getCoverCrop();
-    const breath = Math.sin(params.breathPhase);
-
-    let ptr = 0;
-    for (let iy = 0; iy <= this.gridY; iy++) {
-      const ny = iy / this.gridY; // 0 = bottom, 1 = top
-      for (let ix = 0; ix <= this.gridX; ix++) {
-        const nx = ix / this.gridX; // 0 = left, 1 = right
-        const edgePin = Math.min(1, Math.sin(nx * Math.PI) * Math.sin(ny * Math.PI) * 1.6);
-
-        let dx = 0, dy = 0;
-
-        // 1. Belly breathing expansion around UV (0.50, 0.43)
-        const bx = (nx - 0.50) / 0.28;
-        const by = (ny - 0.43) / 0.22;
-        const bDist2 = bx * bx + by * by;
-        if (bDist2 < 2.5) {
-          const bw = Math.exp(-1.35 * bDist2) * params.breathAmp * breath;
-          dx += (nx - 0.50) * bw * 1.35;
-          dy += (ny - 0.41) * bw * 1.10 + bw * 0.18;
-        }
-
-        // 2. Head sway + Watch intense forward lean around UV (0.50, 0.74)
-        const hx = (nx - 0.50) / 0.30;
-        const hy = (ny - 0.74) / 0.22;
-        const hDist2 = hx * hx + hy * hy;
-        if (hDist2 < 2.6) {
-          const hw = Math.exp(-1.2 * hDist2);
-          dx += params.headTiltX * hw;
-          dy += params.headTiltY * hw;
-          if (params.watchZoom > 0.001) {
-            dx += (nx - 0.50) * 0.044 * params.watchZoom * hw;
-            dy += (ny - 0.74) * 0.044 * params.watchZoom * hw;
-          }
-        }
-
-        // 3. Soft-body finger rubbing squish & fur/skin ripple!
-        if (params.rippleStr > 0.001) {
-          const tx = (nx - params.touchUvX) / 0.18;
-          const ty = (ny - params.touchUvY) / 0.14;
-          const tDist2 = tx * tx + ty * ty;
-          if (tDist2 < 3.2) {
-            const tw = Math.exp(-1.45 * tDist2) * params.rippleStr;
-            const wave = Math.sin(Math.sqrt(tDist2) * 5.2 - params.ripplePhase) * 0.0045 * tw;
-            dx += params.dragOffX * tw + (nx - params.touchUvX) * wave * 4.0;
-            dy += params.dragOffY * tw + (ny - params.touchUvY) * wave * 4.0;
-          }
-        }
-
-        // 4. Rapid bite lunge toward player's hand!
-        if (params.biteLunge > 0.001) {
-          const ux = (nx - 0.50) / 0.38;
-          const uy = (ny - 0.68) / 0.34;
-          const uDist2 = ux * ux + uy * uy;
-          if (uDist2 < 2.8) {
-            const lw = Math.exp(-1.05 * uDist2) * params.biteLunge;
-            const toHandX = (params.biteUvX - 0.50) * 0.26;
-            const toHandY = (params.biteUvY - 0.70) * 0.26;
-            dx += ((nx - 0.50) * 0.14 + toHandX) * lw;
-            dy += ((ny - 0.68) * 0.14 + toHandY) * lw;
-          }
-        }
-
-        this.verts[ptr] = Math.min(1, Math.max(0, nx + dx * edgePin));
-        this.verts[ptr + 1] = Math.min(1, Math.max(0, ny + dy * edgePin));
-        this.uvs[ptr] = uMin + (uMax - uMin) * nx;
-        this.uvs[ptr + 1] = vMin + (vMax - vMin) * ny;
-        ptr += 2;
-      }
-    }
-
-    gl.useProgram(this.prog);
-
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.posBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, this.verts, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(this.aPos);
-    gl.vertexAttribPointer(this.aPos, 2, gl.FLOAT, false, 0, 0);
-
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.uvBuf);
-    gl.bufferData(gl.ARRAY_BUFFER, this.uvs, gl.DYNAMIC_DRAW);
-    gl.enableVertexAttribArray(this.aUv);
-    gl.vertexAttribPointer(this.aUv, 2, gl.FLOAT, false, 0, 0);
-
-    gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.baseTex);
-    gl.uniform1i(this.uTex0, 0);
-
-    gl.activeTexture(gl.TEXTURE1);
-    gl.bindTexture(gl.TEXTURE_2D, this.blendTex || this.baseTex);
-    gl.uniform1i(this.uTex1, 1);
-
-    gl.uniform1f(this.uBlend, this.blendAlpha);
-    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, this.idxBuf);
-    gl.drawElements(gl.TRIANGLES, this.indexCount, gl.UNSIGNED_SHORT, 0);
-  }
-}
-
-// ================= GAME CONTROLLER =================
-const appEl = document.getElementById('app');
-if (window.AndroidBridge) {
-  const dl = document.getElementById('apk-dl-link');
-  if (dl) dl.style.display = 'none';
-}
-const menuScreen = document.getElementById('menu-screen');
-const catListEl = document.getElementById('cat-list');
-const glCanvas = document.getElementById('gl-canvas');
-const zoneCanvas = document.getElementById('zone-overlay');
-const stageWrap = document.getElementById('stage-wrap');
-const handEl = document.getElementById('player-hand');
-const vfxLayer = document.getElementById('vfx-layer');
-const watchVignette = document.getElementById('watch-vignette');
-const biteFlash = document.getElementById('bite-flash');
-const watchPanel = document.getElementById('watch-panel');
-const watchCareFill = document.getElementById('watch-care-fill');
-const watchTimeFill = document.getElementById('watch-time-fill');
-const speechBubble = document.getElementById('speech-bubble');
-const hudCatName = document.getElementById('hud-cat-name');
-const moodPill = document.getElementById('mood-pill');
-const affectionFill = document.getElementById('affection-fill');
-const affectionLabel = document.getElementById('affection-label');
-
-const renderer = new CatMeshRenderer(glCanvas);
-
-let currentCat = null;
-let mood = 'idle'; // 'idle' | 'happy' | 'watching' | 'biting'
-let displayedExpr = 'idle';
-let showZoneHints = false;
-
-let isDown = false;
-let ptrX = window.innerWidth * 0.5;
-let ptrY = window.innerHeight * 0.65;
-let lastPtrX = ptrX;
-let lastPtrY = ptrY;
-let handX = ptrX;
-let handY = ptrY + 120;
-let handRot = 8;
-
-let strokeEnergy = 0;
-let affection = 0.18;
-let butlerLevel = 1;
-let annoyance = 0;
-
-let breathPhase = 0;
-let ripplePhase = 0;
-let dragOffX = 0, dragOffY = 0;
-let headTiltX = 0, headTiltY = 0;
-let watchZoom = 0;
-let biteLunge = 0;
-let touchUvX = 0.5, touchUvY = 0.5;
-let biteUvX = 0.5, biteUvY = 0.5;
-
-let nextWatchTimer = 12;
-let watchRemaining = 0;
-let watchCareEarned = 0;
-let biteRecovery = 0;
-let nextBlinkTimer = 3.5;
-let blinkTimer = 0;
-let nextParticleAt = 0;
-let nextHappyMeowAt = 0;
-let shakePower = 0;
-
-function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
-function rand(a, b) { return a + Math.random() * (b - a); }
-
-// Build Menu Cards
-CATS.forEach((cat) => {
-  const card = document.createElement('div');
-  card.className = 'cat-card' + (cat.special ? ' special' : '');
-  card.style.setProperty('--accent', cat.accent);
-  card.dataset.catId = cat.id;
-  card.innerHTML = `
-    <div class="cat-avatar-wrap"><img src="art/${cat.id}_avatar.jpg" alt="${cat.name}"></div>
-    <div class="cat-info">
-      <div class="cat-badge">${cat.badge}</div>
-      <div class="cat-title-row">
-        <span class="cat-name">${cat.name}</span>
-        <span class="cat-breed">${cat.breed}</span>
-      </div>
-      <div class="cat-desc">${cat.desc}</div>
-    </div>
-    <div class="cat-go-btn">쓰다듬기<br>시작 ▶</div>
-  `;
-  card.addEventListener('click', async () => {
-    await Snd.unlockAndLoad();
-    startCatGame(cat);
-  });
-  catListEl.appendChild(card);
-});
-
-async function startCatGame(cat) {
-  currentCat = cat;
-  Snd.purrPitch = cat.purrPitch;
-  Snd.meowPitch = cat.meowPitch;
-  Snd.playSfx('trill_select', cat.meowPitch, 0.85);
-
-  await renderer.preloadCat(cat.id);
-  renderer.baseTex = renderer.texCache[`art/${cat.id}_idle.jpg`];
-  renderer.blendTex = renderer.baseTex;
-  renderer.blendAlpha = 0;
-
-  mood = 'idle';
-  displayedExpr = 'idle';
-  strokeEnergy = 0;
-  affection = 0.18;
-  butlerLevel = 1;
-  annoyance = 0;
-  watchZoom = 0;
-  biteLunge = 0;
-  nextWatchTimer = rand(cat.watchMin, cat.watchMax);
-
-  hudCatName.textContent = cat.name;
-  handEl.src = 'art/hand_pet.png';
-  handEl.style.opacity = '0.65';
-  watchPanel.style.display = 'none';
-  watchVignette.style.opacity = '0';
-  biteFlash.style.opacity = '0';
-  speechBubble.textContent = `${cat.name}의 말랑한 배·턱·이마를 손가락으로 살살 문질러 주세요! 💕`;
-
-  menuScreen.classList.add('hidden');
-  drawZoneHints();
-  updateHud();
-}
-
-function setCatExpression(expr) {
-  if (!currentCat || displayedExpr === expr) return;
-  const nextT = renderer.texCache[`art/${currentCat.id}_${expr}.jpg`];
-  if (!nextT) return;
-  renderer.baseTex = renderer.texCache[`art/${currentCat.id}_${displayedExpr}.jpg`] || renderer.baseTex;
-  renderer.blendTex = nextT;
-  renderer.blendAlpha = 0;
-  displayedExpr = expr;
-}
-
-// Controls
-document.getElementById('btn-back').addEventListener('click', () => {
-  Snd.playSfx('ui_tap', 1.0, 0.65);
-  Snd.stopPurr();
-  isDown = false;
-  currentCat = null;
-  menuScreen.classList.remove('hidden');
-});
-
-document.getElementById('btn-zones').addEventListener('click', (e) => {
-  showZoneHints = !showZoneHints;
-  zoneCanvas.classList.toggle('visible', showZoneHints);
-  e.currentTarget.classList.toggle('active-hint', showZoneHints);
-  drawZoneHints();
-  Snd.playSfx('ui_tap', 1.05, 0.6);
-});
-
-document.getElementById('btn-sound').addEventListener('click', (e) => {
-  const next = !Snd.enabled;
-  Snd.setEnabled(next);
-  Haptics.enabled = next;
-  e.currentTarget.textContent = next ? '🔊진동' : '🔇무음';
-});
-
-function drawZoneHints() {
-  if (!currentCat) return;
-  const w = Math.max(1, appEl.clientWidth), h = Math.max(1, appEl.clientHeight);
-  zoneCanvas.width = w;
-  zoneCanvas.height = h;
-  const ctx = zoneCanvas.getContext('2d');
-  ctx.clearRect(0, 0, w, h);
-  if (!showZoneHints) return;
-
-  const { uMin, uMax, vMin, vMax } = renderer.getCoverCrop();
-  currentCat.zones.forEach(z => {
-    // Convert portrait texture UV (z.x, z.y top-down) into screen coordinates accounting for cover crop!
-    const sx0 = ((z.x - uMin) / (uMax - uMin)) * w;
-    const sy0 = ((z.y - vMin) / (vMax - vMin)) * h;
-    const sw = (z.w / (uMax - uMin)) * w;
-    const sh = (z.h / (vMax - vMin)) * h;
-
-    const bad = (z.type === 'hindpaws' || z.type === 'tail');
-    ctx.fillStyle = bad ? 'rgba(255, 68, 68, 0.22)' : 'rgba(102, 242, 158, 0.20)';
-    ctx.strokeStyle = bad ? 'rgba(255, 92, 92, 0.85)' : 'rgba(120, 255, 178, 0.85)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.roundRect(sx0, sy0, sw, sh, 16);
-    ctx.fill();
-    ctx.stroke();
-
-    ctx.font = 'bold 13px "Malgun Gothic", sans-serif';
-    ctx.fillStyle = '#fff';
-    ctx.textAlign = 'center';
-    ctx.shadowColor = 'rgba(0,0,0,0.85)';
-    ctx.shadowBlur = 4;
-    ctx.fillText(z.label, sx0 + sw * 0.5, sy0 + sh * 0.5 + 5);
-  });
-}
-window.addEventListener('resize', drawZoneHints);
-
-function toAppCoords(e) {
-  const r = appEl.getBoundingClientRect();
-  return { x: e.clientX - r.left, y: e.clientY - r.top };
-}
-
-// Pointer / Touch Events on Stage
-const playScreenEl = document.getElementById('play-screen');
-playScreenEl.addEventListener('pointerdown', (e) => {
-  if (e.target.closest('.top-hud')) return;
-  Snd.unlockAndLoad();
-  isDown = true;
-  const p = toAppCoords(e);
-  ptrX = lastPtrX = p.x;
-  ptrY = lastPtrY = p.y;
-});
-window.addEventListener('pointermove', (e) => {
-  if (!isDown) return;
-  const p = toAppCoords(e);
-  ptrX = p.x;
-  ptrY = p.y;
-});
-window.addEventListener('pointerup', () => { isDown = false; });
-window.addEventListener('pointercancel', () => { isDown = false; });
-
-function spawnVfx(imgSrc, x, y) {
-  const el = document.createElement('img');
-  el.src = imgSrc;
-  el.className = 'vfx-item';
-  el.style.left = `${x}px`;
-  el.style.top = `${y}px`;
-  vfxLayer.appendChild(el);
-  const vx = rand(-45, 45);
-  const vy = rand(-140, -90);
-  const start = performance.now();
-  const dur = 880;
-  function anim(now) {
-    const t = (now - start) / dur;
-    if (t >= 1) { el.remove(); return; }
-    const sc = t < 0.2 ? 0.4 + 0.75 * (t / 0.2) : 1.15 - 0.35 * ((t - 0.2) / 0.8);
-    el.style.transform = `translate(${vx * t}px, ${vy * t}px) scale(${sc})`;
-    el.style.opacity = `${1 - Math.pow(t, 1.8)}`;
-    requestAnimationFrame(anim);
-  }
-  requestAnimationFrame(anim);
-}
-
-function enterWatchMode() {
-  if (!currentCat) return;
-  mood = 'watching';
-  watchRemaining = currentCat.watchDur;
-  watchCareEarned = 0;
-  watchPanel.style.display = 'block';
-  setCatExpression('watch');
-  Snd.playSfx('watch_alert', 1.0, 0.9);
-  Haptics.watchAlert();
-  speechBubble.textContent = pick(currentCat.watchLines);
-  updateHud();
-}
-
-function triggerBite() {
-  if (!currentCat) return;
-  mood = 'biting';
-  watchPanel.style.display = 'none';
-  watchVignette.style.opacity = '0';
-  biteRecovery = 2.35;
-  biteLunge = 1.0;
-  shakePower = 18;
-  strokeEnergy = 0;
-  annoyance = 0;
-  affection = Math.max(0, affection - 0.10);
-
-  setCatExpression('bite');
-  handEl.src = 'art/hand_bitten.png';
-  handEl.style.opacity = '1';
-  biteFlash.style.opacity = '0.78';
-
-  Snd.stopPurr();
-  Snd.playSfx('bite_chomp', currentCat.meowPitch, 1.0);
-  Haptics.biteImpact();
-  speechBubble.textContent = pick(currentCat.biteLines);
-
-  for (let i = 0; i < 4; i++) {
-    spawnVfx('art/vfx_anger.png', handX + rand(-45, 45), handY + rand(-35, 35));
-  }
-  updateHud();
-}
-
-function hitTestCatZone(screenX, screenY) {
-  const w = Math.max(1, appEl.clientWidth);
-  const h = Math.max(1, appEl.clientHeight);
-  const { uMin, uMax, vMin, vMax } = renderer.getCoverCrop();
-  const texX = uMin + (screenX / w) * (uMax - uMin);
-  const texY = vMin + (screenY / h) * (vMax - vMin);
-  for (const z of currentCat.zones) {
-    if (texX >= z.x && texX <= z.x + z.w && texY >= z.y && texY <= z.y + z.h) {
-      return z.type;
-    }
-  }
-  return 'none';
-}
-
-function updateHud() {
-  if (!currentCat) return;
-  const pct = Math.round(affection * 100);
-  affectionFill.style.width = `${pct}%`;
-  const ranks = ['Lv.1 초보 집사', 'Lv.2 따뜻한 무릎', 'Lv.3 골골송 장인', 'Lv.MAX 최고의 집사!'];
-  const rName = ranks[Math.min(3, butlerLevel - 1)];
-  affectionLabel.textContent = `💕 골골송 행복도 ${pct}% · ${rName}`;
-
-  if (mood === 'idle') {
-    moodPill.textContent = '평온함 😺';
-    moodPill.style.background = '#4dad78';
-  } else if (mood === 'happy') {
-    moodPill.textContent = '골골송 행복 💕';
-    moodPill.style.background = '#f06292';
-  } else if (mood === 'watching') {
-    moodPill.textContent = '👀 집중 감시!!';
-    moodPill.style.background = '#ef6c00';
-  } else if (mood === 'biting') {
-    moodPill.textContent = '💥 앙! 깨물림!';
-    moodPill.style.background = '#e53935';
-  }
-}
-
-// Expose debug helpers for automated Playwright test verification!
-window.__catDebug = {
-  forceWatch: () => enterWatchMode(),
-  forceBite: () => triggerBite(),
-  getState: () => ({ cat: currentCat && currentCat.id, mood, displayedExpr, affection, strokeEnergy })
-};
-
-let prevTime = performance.now();
-function gameLoop(now) {
-  const dt = Math.min(0.05, (now - prevTime) / 1000);
-  prevTime = now;
-
-  if (currentCat) {
-    // Smooth texture cross-fade
-    if (renderer.blendAlpha < 1) {
-      renderer.blendAlpha = Math.min(1, renderer.blendAlpha + dt * 6.2);
-      if (renderer.blendAlpha >= 1) {
-        renderer.baseTex = renderer.blendTex;
-        renderer.blendAlpha = 0;
-      }
-    }
-
-    const w = Math.max(1, appEl.clientWidth);
-    const h = Math.max(1, appEl.clientHeight);
-
-    // Hand follow & stroke calculation
-    const dxPx = isDown ? (ptrX - lastPtrX) : 0;
-    const dyPx = isDown ? (ptrY - lastPtrY) : 0;
-    lastPtrX = ptrX;
-    lastPtrY = ptrY;
-
-    if (mood === 'biting') {
-      handX += (w * 0.5 - handX) * Math.min(1, dt * 8);
-      handY += (h * 0.84 - handY) * Math.min(1, dt * 10);
-      handRot += (-16 - handRot) * Math.min(1, dt * 12);
-    } else if (isDown) {
-      handX += (ptrX - handX) * Math.min(1, dt * 22);
-      handY += (ptrY - handY) * Math.min(1, dt * 22);
-      const targetRot = Math.max(-18, Math.min(18, -dxPx * 0.45));
-      handRot += (targetRot - handRot) * Math.min(1, dt * 14);
-      handEl.style.opacity = '0.96';
-    } else {
-      handX += (w * 0.72 - handX) * Math.min(1, dt * 5);
-      handY += (h * 0.82 - handY) * Math.min(1, dt * 5);
-      handRot += (10 - handRot) * Math.min(1, dt * 8);
-      handEl.style.opacity = '0.52';
-    }
-    handEl.style.left = `${handX}px`;
-    handEl.style.top = `${handY}px`;
-    handEl.style.transform = `rotate(${handRot}deg)`;
-
-    const uvX = Math.min(1, Math.max(0, ptrX / w));
-    const uvY = Math.min(1, Math.max(0, 1 - ptrY / h)); // bottom-up for mesh
-
-    if (isDown && mood !== 'biting') {
-      touchUvX = biteUvX = uvX;
-      touchUvY = biteUvY = uvY;
-
-      const dUvX = dxPx / w;
-      const dUvY = -dyPx / h;
-      const moveSpeed = Math.hypot(dUvX, dUvY) / Math.max(0.001, dt);
-
-      dragOffX += (Math.max(-0.03, Math.min(0.03, dUvX * 1.4)) - dragOffX) * Math.min(1, dt * 18);
-      dragOffY += (Math.max(-0.03, Math.min(0.03, dUvY * 1.4)) - dragOffY) * Math.min(1, dt * 18);
-      ripplePhase += dt * (8 + moveSpeed * 12);
-
-      const zone = hitTestCatZone(ptrX, ptrY);
-      if (zone === 'hindpaws' || zone === 'tail') {
-        if (moveSpeed > 0.08) {
-          strokeEnergy = Math.max(0, strokeEnergy - dt * 2.5);
-          annoyance += dt * 0.90;
-          if (now > nextParticleAt) {
-            nextParticleAt = now + 330;
-            spawnVfx('art/vfx_anger.png', ptrX, ptrY - 20);
-            Snd.playSfx('annoy_meow', currentCat.meowPitch * rand(0.96, 1.05), 0.88);
-            Haptics.annoyTick();
-            speechBubble.textContent = pick(currentCat.annoyLines);
-          }
-          if (annoyance >= 1.0 || mood === 'watching') {
-            triggerBite();
-          }
-        }
-      } else if (zone === 'belly' || zone === 'chin' || zone === 'head' || zone === 'frontpaws') {
-        const bonus = (zone === 'belly' || zone === 'chin') ? 1.25 : 0.95;
-        if (moveSpeed > 0.05) {
-          const gain = Math.min(1, moveSpeed * 1.4) * bonus;
-          strokeEnergy = Math.min(1, strokeEnergy + dt * 2.4 * gain);
-          affection = Math.min(1, affection + dt * 0.055 * bonus);
-          annoyance = Math.max(0, annoyance - dt * 0.6);
-
-          if (zone === 'chin' || zone === 'head') {
-            headTiltX += ((uvX - 0.5) * 0.025 - headTiltX) * Math.min(1, dt * 6);
-            headTiltY += ((uvY - 0.74) * 0.018 - headTiltY) * Math.min(1, dt * 6);
-          }
-
-          if (mood === 'watching') {
-            watchCareEarned += dt * 0.62 * bonus;
-          }
-
-          if (now > nextParticleAt) {
-            nextParticleAt = now + 240;
-            const sp = Math.random() < 0.68 ? 'art/vfx_heart.png' : 'art/vfx_note.png';
-            spawnVfx(sp, ptrX + rand(-20, 20), ptrY - 24);
-          }
-
-          if (mood === 'happy' && now > nextHappyMeowAt) {
-            nextHappyMeowAt = now + rand(4800, 7500);
-            Snd.playSfx('meow_happy', currentCat.meowPitch * rand(0.96, 1.04), 0.78);
-            speechBubble.textContent = pick(currentCat.happyLines);
-          }
-        } else {
-          strokeEnergy = Math.max(0, strokeEnergy - dt * 0.85);
-        }
-      } else {
-        strokeEnergy = Math.max(0, strokeEnergy - dt * 1.4);
-      }
-    } else {
-      dragOffX += (0 - dragOffX) * Math.min(1, dt * 12);
-      dragOffY += (0 - dragOffY) * Math.min(1, dt * 12);
-      headTiltX += (0 - headTiltX) * Math.min(1, dt * 4);
-      headTiltY += (0 - headTiltY) * Math.min(1, dt * 4);
-      strokeEnergy = Math.max(0, strokeEnergy - dt * 1.35);
-      annoyance = Math.max(0, annoyance - dt * 0.25);
-    }
-
-    const newLvl = 1 + Math.floor(affection * 3.99);
-    if (newLvl > butlerLevel) {
-      butlerLevel = newLvl;
-      Snd.playSfx('meow_happy', currentCat.meowPitch * 1.06, 0.85);
-    }
-
-    // State Machine
-    if (mood === 'biting') {
-      Snd.updatePurr(0, dt);
-      biteRecovery -= dt;
-      const targetLunge = biteRecovery > 1.7 ? 1.0 : 0.0;
-      biteLunge += (targetLunge - biteLunge) * Math.min(1, dt * 8.5);
-      biteFlash.style.opacity = `${Math.max(0, parseFloat(biteFlash.style.opacity || 0) - dt * 1.8)}`;
-      if (biteRecovery <= 0) {
-        mood = 'idle';
-        handEl.src = 'art/hand_pet.png';
-        setCatExpression('idle');
-        nextWatchTimer = rand(currentCat.watchMin, currentCat.watchMax);
-        speechBubble.textContent = `${currentCat.name}: "흥! 다음부턴 한눈팔지 말고 집중해서 쓰다듬어라냥! 😼"`;
-      }
-    } else if (mood === 'watching') {
-      watchRemaining -= dt;
-      watchZoom = Math.min(1, watchZoom + dt * 4.5);
-      watchVignette.style.opacity = `${0.55 + 0.35 * Math.sin(now * 0.01)}`;
-      watchCareFill.style.width = `${Math.min(100, Math.round(watchCareEarned * 100))}%`;
-      watchTimeFill.style.width = `${Math.max(0, (watchRemaining / currentCat.watchDur) * 100)}%`;
-
-      Snd.updatePurr(strokeEnergy * 0.45, dt);
-      if (strokeEnergy > 0.2) Haptics.tickPurr(strokeEnergy * 0.5, 0.6);
-
-      if (watchCareEarned >= 1.0) {
-        mood = 'happy';
-        watchPanel.style.display = 'none';
-        watchVignette.style.opacity = '0';
-        affection = Math.min(1, affection + 0.12);
-        strokeEnergy = 1.0;
-        setCatExpression('happy');
-        Snd.playSfx('meow_happy', currentCat.meowPitch, 0.82);
-        speechBubble.textContent = pick(currentCat.passLines);
-        nextWatchTimer = rand(currentCat.watchMin, currentCat.watchMax);
-      } else if (watchRemaining <= 0) {
-        triggerBite();
-      }
-    } else {
-      watchZoom = Math.max(0, watchZoom - dt * 4);
-      nextWatchTimer -= dt;
-      if (nextWatchTimer <= 0) {
-        enterWatchMode();
-      } else {
-        if (strokeEnergy > 0.28 && mood !== 'happy') {
-          mood = 'happy';
-          setCatExpression('happy');
-          speechBubble.textContent = pick(currentCat.happyLines);
-          nextHappyMeowAt = now + 3200;
-        } else if (strokeEnergy < 0.08 && mood === 'happy') {
-          mood = 'idle';
-          setCatExpression('idle');
-          nextBlinkTimer = rand(2.8, 5.0);
-        }
-
-        // Natural feline slow-blink when Idle!
-        if (mood === 'idle') {
-          if (blinkTimer > 0) {
-            blinkTimer -= dt;
-            if (blinkTimer <= 0) setCatExpression('idle');
-          } else {
-            nextBlinkTimer -= dt;
-            if (nextBlinkTimer <= 0) {
-              blinkTimer = 0.20;
-              nextBlinkTimer = rand(3.6, 6.4);
-              setCatExpression('happy');
-            }
-          }
-        }
-        const breathSwell = 0.5 + 0.5 * Math.sin(breathPhase);
-        Snd.updatePurr(strokeEnergy, dt);
-        Haptics.tickPurr(strokeEnergy, breathSwell);
-      }
-    }
-
-    // Mesh deform & Camera shake
-    const breathRate = mood === 'happy' ? 3.2 : 2.1;
-    breathPhase += dt * breathRate;
-    const breathAmp = mood === 'happy' ? 0.019 : (mood === 'watching' ? 0.006 : 0.012);
-    const rippleStr = (isDown && mood !== 'biting') ? Math.min(1, 0.35 + strokeEnergy * 0.65) : 0;
-
-    renderer.render({
-      breathPhase, breathAmp,
-      touchUvX, touchUvY,
-      dragOffX, dragOffY,
-      ripplePhase, rippleStr,
-      headTiltX, headTiltY,
-      watchZoom, biteLunge,
-      biteUvX, biteUvY
-    });
-
-    if (shakePower > 0.2) {
-      const sx = rand(-shakePower, shakePower);
-      const sy = rand(-shakePower, shakePower);
-      stageWrap.style.transform = `translate(${sx}px, ${sy}px)`;
-      shakePower = Math.max(0, shakePower - dt * 55);
-    } else {
-      stageWrap.style.transform = 'none';
-    }
-
-    updateHud();
-  }
-  requestAnimationFrame(gameLoop);
-}
-requestAnimationFrame(gameLoop);
-</script>
+<script type="module" src="js/game3D.js"></script>
 </body>
 </html>

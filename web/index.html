@@ -6,13 +6,13 @@
 <meta name="theme-color" content="#2b1e19">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<meta property="og:title" content="🐾 내 무릎 위 3D 고양이 (까미 & 인기 냥이 5종)">
-<meta property="og:description" content="닌텐독스 스타일 3D 고양이 케어 게임! 방 안을 돌아다니다 부르면 내 무릎에 올라와 골골송을 불러요.">
+<meta property="og:title" content="🐾 내 무릎 위 실사 고양이 (까미 & 인기 냥이 5종)">
+<meta property="og:description" content="초고화질 실사 고양이 케어 게임! 거실 산책·털실공·츄르 먹방부터 무릎 위 발라당 쓰다듬기까지.">
 <meta property="og:image" content="art/kkami_avatar.jpg">
 <link rel="icon" type="image/png" href="favicon.png">
 <link rel="apple-touch-icon" href="favicon.png">
 <link rel="manifest" href="manifest.webmanifest">
-<title>까미와 3D 고양이 쓰다듬기</title>
+<title>까미와 실사 고양이 쓰다듬기</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
   html, body {
@@ -38,31 +38,28 @@
     }
   }
 
-  #scene-canvas {
-    position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1;
+  /* ================= UNIFIED PHOTOREALISTIC + VEO VIDEO STAGE ================= */
+  #stage-wrap {
+    position: absolute; inset: 0; z-index: 1; overflow: hidden;
+    background: #231914;
   }
-  #lap-photoreal-layer {
-    position: absolute; inset: 0; z-index: 3;
-    opacity: 0; pointer-events: none;
-    transform: scale(1.06);
-    transition: opacity 0.42s ease, transform 0.42s ease;
-    will-change: opacity, transform;
-  }
-  #lap-photoreal-layer.active {
-    opacity: 1; pointer-events: auto; transform: scale(1.0);
-  }
-  #lap-gl-canvas, #lap-zone-overlay {
+  #stage-gl-canvas, #veo-video, #lap-zone-overlay {
     position: absolute; inset: 0; width: 100%; height: 100%; display: block;
   }
-  #lap-zone-overlay { pointer-events: none; opacity: 0; transition: opacity 0.22s ease; }
+  #veo-video {
+    object-fit: cover; pointer-events: none; z-index: 2;
+    opacity: 0; transition: opacity 0.32s ease;
+  }
+  #veo-video.active { opacity: 1; }
+  #lap-zone-overlay { z-index: 3; pointer-events: none; opacity: 0; transition: opacity 0.22s ease; }
   #lap-zone-overlay.visible { opacity: 1; }
   .hud-btn.active-hint { background: rgba(255, 196, 82, 0.46); color: #fff6d6; }
 
-  /* ================= MENU SCREEN (Translucent over live 3D room!) ================= */
+  /* ================= MENU SCREEN ================= */
   #menu-screen {
     position: absolute; inset: 0; z-index: 20;
-    background: linear-gradient(180deg, rgba(34,22,16,0.46) 0%, rgba(34,22,16,0.28) 35%, rgba(24,15,12,0.68) 100%);
-    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+    background: linear-gradient(180deg, rgba(34,22,16,0.44) 0%, rgba(34,22,16,0.28) 38%, rgba(24,15,12,0.72) 100%),
+                url('art/menu_bg.jpg') center/cover no-repeat;
     display: flex; flex-direction: column;
     transition: opacity 0.35s ease, transform 0.35s ease;
   }
@@ -251,11 +248,10 @@
 </head>
 <body>
 <div id="app">
-  <canvas id="scene-canvas"></canvas>
-
-  <!-- ULTRA-PHOTOREALISTIC LIVE-RENDERED LAP CLOSE-UP STAGE -->
-  <div id="lap-photoreal-layer">
-    <canvas id="lap-gl-canvas"></canvas>
+  <!-- UNIFIED PHOTOREALISTIC LIVE WEBGL + VEO VIDEO STAGE -->
+  <div id="stage-wrap">
+    <canvas id="stage-gl-canvas"></canvas>
+    <video id="veo-video" autoplay loop muted playsinline></video>
     <canvas id="lap-zone-overlay"></canvas>
   </div>
 
@@ -267,8 +263,8 @@
   <!-- MENU OVERLAY -->
   <div id="menu-screen">
     <div class="menu-header">
-      <h1>🐾 내 무릎 위 3D 고양이</h1>
-      <p>거실을 돌아다니는 고양이를 불러 내 무릎 위에 올려보세요!<br>배와 턱을 쓰다듬다 한눈팔면 3D로 달려들어 손을 앙! 깨물어요</p>
+      <h1>🐾 내 무릎 위 실사 고양이</h1>
+      <p>거실 햇살 속 실사 고양이를 불러 무릎 위에 올려보세요!<br>털실공·츄르 먹방부터 발라당 배 쓰다듬기, 한눈팔면 앙! 깨물기까지</p>
       <a class="apk-dl-btn" id="apk-dl-link" href="https://github.com/poloya6875/catgame/releases/latest/download/KkamiCatCare.apk">📲 안드로이드 앱(APK) 다운로드</a>
     </div>
     <div class="cat-list" id="cat-list"></div>
@@ -318,6 +314,6 @@
   </div>
 </div>
 
-<script type="module" src="js/game3D.js"></script>
+<script type="module" src="js/photorealGame.js"></script>
 </body>
 </html>

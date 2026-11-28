@@ -1,4 +1,0 @@
-{
-  "_comment": "Google Flow(Veo 3) 등으로 생성한 .mp4 실사 영상을 이 폴더(web/art/video/)에 넣고 아래에 키:파일명을 등록하면 게임에서 자동으로 실사 영상이 재생됩니다! 예: \"kkami_room_sit\": \"kkami_room_sit.mp4\"",
-  "videos": {}
-}

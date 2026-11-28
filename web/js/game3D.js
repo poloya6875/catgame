@@ -94,9 +94,12 @@ let roamSubState = 'walk'; // 'walk' | 'sit' | 'groom' | 'look_player'
 let roamTimer = 3.0;
 let autoClimbTimer = 22.0; // If left alone long enough with decent mood, cat comes to lap on its own!
 let roomOrbitYaw = 0;
+let roomOrbitPitch = 0;
+let churuHandX = 0;
+let churuHandY = 0;
 
 // Jump interpolation
-const LAP_REST_POS = new THREE.Vector3(0, 0.52, 1.80);
+const LAP_REST_POS = new THREE.Vector3(0, 0.52, 1.98);
 const jumpStart = new THREE.Vector3();
 const jumpEnd = LAP_REST_POS.clone();
 let jumpT = 0;
@@ -262,12 +265,15 @@ function tossYarnBall() {
   Snd.playSfx('ui_tap', 1.18, 0.8);
   churuGroup.visible = false;
 
-  yarnBall.position.set(rand(-0.2, 0.2), 0.55, 1.35);
-  ballVel.set(rand(-1.1, 1.1), 1.6, rand(-2.3, -1.5));
+  // 1st-person toss right from player's lower-right hand into the sunny living room!
+  const throwX = Math.sin(roomOrbitYaw) * 1.15 + 0.18;
+  const throwZ = Math.cos(roomOrbitYaw) * 1.15;
+  yarnBall.position.set(throwX, 0.42, throwZ);
+  ballVel.set(rand(-0.85, 0.85) - Math.sin(roomOrbitYaw) * 1.1, 1.85, rand(-1.95, -1.25));
 
   gameState = 'ROOM_CHASE_BALL';
-  roamTimer = 5.5;
-  speechBubble.textContent = `🧶 털실공이 데구르르! ${currentBreed.name}가 눈을 반짝이며 쫓아가요!`;
+  roamTimer = 6.2;
+  speechBubble.textContent = `🧶 털실공을 톡 던졌어요! ${currentBreed.name}가 눈을 반짝이며 달려가요!`;
   updateHud();
 }
 
@@ -277,9 +283,11 @@ function feedChuruTreat() {
   Snd.playSfx('meow_happy', currentBreed.meowPitch * 1.05, 0.88);
 
   gameState = 'ROOM_TREAT';
-  treatTimer = 4.2;
-  catGoal.set(0, 0, 0.38);
-  speechBubble.textContent = `🐟 츄르 냄새를 맡고 ${currentBreed.name}가 후다닥 달려와요!`;
+  treatTimer = 4.8;
+  churuHandX = 0;
+  churuHandY = 0;
+  catGoal.set(0, 0, 0.22);
+  speechBubble.textContent = `🐟 츄르를 내밀었어요! 화면을 살짝 움직여 ${currentBreed.name}에게 먹여주세요!`;
   updateHud();
 }
 
@@ -503,11 +511,16 @@ window.addEventListener('pointermove', (e) => {
   if (!isPointerDown) return;
   const p = toAppCoords(e);
   const dx = p.x - ptrX;
+  const dy = p.y - ptrY;
   ptrX = p.x;
   ptrY = p.y;
 
-  if (gameState === 'ROOM_ROAM' || gameState === 'ROOM_CHASE_BALL' || gameState === 'ROOM_TREAT') {
-    roomOrbitYaw = THREE.MathUtils.clamp(roomOrbitYaw - dx * 0.004, -0.45, 0.45);
+  if (gameState === 'ROOM_TREAT') {
+    churuHandX = THREE.MathUtils.clamp(churuHandX + dx * 0.0008, -0.10, 0.10);
+    churuHandY = THREE.MathUtils.clamp(churuHandY - dy * 0.0008, -0.06, 0.08);
+  } else if (gameState === 'ROOM_ROAM' || gameState === 'ROOM_CHASE_BALL') {
+    roomOrbitYaw = THREE.MathUtils.clamp(roomOrbitYaw - dx * 0.0055, -0.95, 0.95);
+    roomOrbitPitch = THREE.MathUtils.clamp(roomOrbitPitch + dy * 0.003, -0.22, 0.30);
   }
 });
 
@@ -640,10 +653,19 @@ function animate(now) {
     lastPtrX = ptrX;
     lastPtrY = ptrY;
 
-    // ---------- PHASE 1: LIVING ROOM STATES ----------
+    // ---------- PHASE 1: LIVING ROOM STATES (Nintendogs 1st-Person Eye-Level Cameras!) ----------
     if (gameState === 'ROOM_ROAM') {
-      camPosTarget.set(Math.sin(roomOrbitYaw) * 3.05, 1.68, Math.cos(roomOrbitYaw) * 3.05);
-      camLookTarget.set(cat3d.root.position.x * 0.65, 0.30, cat3d.root.position.z * 0.45 - 0.10);
+      // Natural seated eye-level 1st-person view in the living room, gently tracking the cat
+      const camR = 1.72;
+      const camY = THREE.MathUtils.clamp(0.74 + roomOrbitPitch * 0.95, 0.42, 1.15);
+      const focusX = cat3d.root.position.x * 0.55;
+      const focusZ = cat3d.root.position.z * 0.50;
+      camPosTarget.set(
+        focusX + Math.sin(roomOrbitYaw) * camR,
+        camY,
+        Math.min(1.42, focusZ + Math.cos(roomOrbitYaw) * camR)
+      );
+      camLookTarget.set(cat3d.root.position.x * 0.82, 0.30, cat3d.root.position.z * 0.78);
 
       roamTimer -= dt;
       autoClimbTimer -= dt;
@@ -670,45 +692,63 @@ function animate(now) {
         }
       }
     } else if (gameState === 'ROOM_CHASE_BALL') {
-      camPosTarget.set(Math.sin(roomOrbitYaw) * 2.55, 1.46, Math.cos(roomOrbitYaw) * 2.55);
-      camLookTarget.set(yarnBall.position.x * 0.45, 0.30, yarnBall.position.z * 0.45);
+      // Dynamic low-angle 1st-person action camera tracking both the cat & bouncing yarn ball!
+      const midX = (cat3d.root.position.x + yarnBall.position.x) * 0.5;
+      const midZ = (cat3d.root.position.z + yarnBall.position.z) * 0.5;
+      camPosTarget.set(
+        THREE.MathUtils.clamp(midX * 0.55 + Math.sin(roomOrbitYaw) * 1.15, -1.35, 1.35),
+        0.58,
+        THREE.MathUtils.clamp(midZ + 1.48, 0.45, 1.45)
+      );
+      camLookTarget.set(midX * 0.85, 0.24, midZ * 0.90);
 
       cat3d.poseMode = 'trot';
+      cat3d.headLookTarget = yarnBall.position;
       roamTimer -= dt;
-      const reached = moveCatToward(yarnBall.position, 1.35, dt, 0.24);
+      const reached = moveCatToward(yarnBall.position, 1.42, dt, 0.24);
       if (reached) {
-        // Cat bats the yarn ball playfully with its paw!
-        ballVel.set(rand(-1.2, 1.2), 0.85, rand(-1.0, 0.8));
+        // Cat bats the yarn ball playfully back toward you (like Nintendogs fetch!)
+        const toPlayerX = -yarnBall.position.x * 0.55 + rand(-0.65, 0.65);
+        const toPlayerZ = (yarnBall.position.z < -0.2) ? rand(0.9, 1.45) : rand(-1.35, -0.75);
+        ballVel.set(toPlayerX, 1.05, toPlayerZ);
         affection = Math.min(1, affection + 0.06);
         Snd.playSfx('meow_happy', currentBreed.meowPitch * 1.06, 0.82);
-        spawnScreenVfx('art/vfx_heart.png', w * 0.5, h * 0.48);
-        speechBubble.textContent = `🐾 톡톡! ${currentBreed.name}가 솜방망이로 털실공을 신나게 차며 놀아요!`;
+        spawnScreenVfx('art/vfx_heart.png', w * 0.5, h * 0.46);
+        speechBubble.textContent = `🐾 톡톡! ${currentBreed.name}가 솜방망이로 털실공을 신나게 튕겨요!`;
         if (roamTimer <= 0) enterRoomRoam(false);
-        else roamTimer = Math.min(roamTimer, 2.2);
+        else roamTimer = Math.min(roamTimer, 2.4);
       } else if (roamTimer <= 0) {
         enterRoomRoam(false);
       }
     } else if (gameState === 'ROOM_TREAT') {
-      camPosTarget.set(0.32, 0.86, 1.48);
-      camLookTarget.set(0, 0.28, 0.44);
+      // Natural 1st-person 3/4 eye-level close-up: full cat face + pink Churu stick + cream clearly visible!
+      camPosTarget.set(0.28 + churuHandX * 0.45, 0.56 + churuHandY * 0.25, 1.32);
+      camLookTarget.set(0, 0.28, 0.30);
 
-      const reached = moveCatToward(catGoal, 1.25, dt, 0.12);
+      const reached = moveCatToward(catGoal, 1.35, dt, 0.10);
       if (!reached) {
         cat3d.poseMode = 'trot';
+        cat3d.headLookTarget = churuGroup.position;
         churuGroup.visible = true;
-        churuGroup.position.set(0, 0.33, 0.72);
+        churuGroup.position.set(0.06 + churuHandX, 0.28 + churuHandY, 0.64);
+        churuGroup.rotation.set(-0.28, -0.32, 0.18);
       } else {
         cat3d.poseMode = 'eat';
-        // Orient toward camera (+Z)
-        cat3d.root.rotation.y += (0 - cat3d.root.rotation.y) * Math.min(1, dt * 8);
+        cat3d.headLookTarget = churuGroup.position;
+        // Face directly toward player's Churu stick (+Z)
+        cat3d.root.rotation.y += (0 - cat3d.root.rotation.y) * Math.min(1, dt * 9);
         churuGroup.visible = true;
-        churuGroup.position.set(Math.sin(now * 0.005) * 0.018, 0.32, 0.68);
+        const bobX = Math.sin(now * 0.006) * 0.010;
+        const bobY = Math.sin(now * 0.012) * 0.008;
+        // Held from lower-right 1st-person hand so the creamy tip sits right at the cat's pink tongue!
+        churuGroup.position.set(0.11 + churuHandX + bobX, 0.25 + churuHandY + bobY, 0.57);
+        churuGroup.rotation.set(-0.24, -0.44 + churuHandX * 0.8, 0.16);
         treatTimer -= dt;
-        affection = Math.min(1, affection + dt * 0.06);
+        affection = Math.min(1, affection + dt * 0.055);
 
         if (now > nextParticleAt) {
-          nextParticleAt = now + 420;
-          spawnScreenVfx('art/vfx_heart.png', w * 0.5 + rand(-30, 30), h * 0.48);
+          nextParticleAt = now + 440;
+          spawnScreenVfx('art/vfx_heart.png', w * 0.5 + rand(-36, 36), h * 0.42);
         }
         if (treatTimer <= 0) {
           churuGroup.visible = false;
@@ -719,24 +759,27 @@ function animate(now) {
         }
       }
     } else if (gameState === 'APPROACH_LAP') {
-      camPosTarget.set(0, 1.32, 2.35);
-      camLookTarget.set(cat3d.root.position.x * 0.4, 0.38, cat3d.root.position.z * 0.5 + 0.45);
+      // Low eye-level 1st-person angle as the cat trots straight toward you with tail held high!
+      camPosTarget.set(0, 0.56, 1.48);
+      camLookTarget.set(cat3d.root.position.x * 0.5, 0.30, cat3d.root.position.z * 0.85);
 
       cat3d.poseMode = 'trot';
+      cat3d.headLookTarget = camera.position;
       const arrived = moveCatToward(catGoal, 1.22, dt, 0.10);
       if (arrived) {
         startJumpToLap();
       }
     } else if (gameState === 'JUMP_TO_LAP') {
-      jumpT = Math.min(1, jumpT + dt * 1.9);
+      jumpT = Math.min(1, jumpT + dt * 1.85);
       const ease = jumpT * jumpT * (3 - 2 * jumpT);
       cat3d.poseMode = 'jump';
       cat3d.root.position.lerpVectors(jumpStart, jumpEnd, ease);
-      cat3d.root.position.y += Math.sin(jumpT * Math.PI) * 0.36;
+      cat3d.root.position.y += Math.sin(jumpT * Math.PI) * 0.38;
       cat3d.root.rotation.y = jumpStartYaw + (jumpEndYaw - jumpStartYaw) * ease;
 
-      camPosTarget.set(0, 1.22, 2.22);
-      camLookTarget.set(0, 0.52, 1.50);
+      // Smooth 1st-person tilt down onto your lap as she hops up!
+      camPosTarget.set(0, 0.92 + ease * 0.34, 1.88 + ease * 0.48);
+      camLookTarget.set(0, 0.45 + ease * 0.10, 1.25 + ease * 0.62);
 
       if (jumpT >= 1) {
         arriveOnLap();

@@ -193,10 +193,9 @@ export function buildCozyRoom(scene) {
   bowl.castShadow = true;
   room.add(bowl);
 
-  // 8. PLAYER'S COZY SOFA & QUILTED LAP BLANKET AT FOREGROUND (z = 1.62)!!
-  // Matches Kkami's real photo (diamond-quilted white + sky-blue throw blanket on your lap!)
+  // 8. PLAYER'S COZY SOFA & QUILTED LAP BLANKET AT FOREGROUND (z = 1.88, behind room cameras so it never blocks Churu!)
   const lapGroup = new THREE.Group();
-  lapGroup.position.set(0, 0, 1.65);
+  lapGroup.position.set(0, 0, 1.88);
 
   const sofaBase = new THREE.Mesh(
     new THREE.BoxGeometry(1.75, 0.40, 0.92),
@@ -254,24 +253,91 @@ export function buildCozyRoom(scene) {
   yarnBall.castShadow = true;
   scene.add(yarnBall);
 
-  // 10. Interactive 3D Churu Stick (🐟 츄르 간식, shown during treat feeding)
+  // 10. Interactive 1st-Person 3D Churu Stick (🐟 선명한 핑크 츄르 스틱 + 크림 + 집사 손)
   const churuGroup = new THREE.Group();
-  const tube = new THREE.Mesh(
-    new THREE.CylinderGeometry(0.022, 0.026, 0.22, 16),
-    new THREE.MeshStandardMaterial({ color: '#ff758f', roughness: 0.4 })
+  const churuTex = makeChuruPackTexture();
+
+  // Flat-oval realistic Churu packet (local -Z points toward cat's mouth, +Z toward player's hand)
+  const packGeo = new THREE.BoxGeometry(0.068, 0.022, 0.28);
+  const packMat = new THREE.MeshStandardMaterial({ map: churuTex, roughness: 0.32, metalness: 0.08 });
+  const packMesh = new THREE.Mesh(packGeo, packMat);
+  packMesh.castShadow = true;
+  churuGroup.add(packMesh);
+
+  // Silver torn foil tip at the front (-Z)
+  const tipMesh = new THREE.Mesh(
+    new THREE.BoxGeometry(0.056, 0.016, 0.028),
+    new THREE.MeshStandardMaterial({ color: '#e8edf2', roughness: 0.25, metalness: 0.65 })
   );
-  tube.rotation.x = Math.PI / 2;
-  churuGroup.add(tube);
-  const paste = new THREE.Mesh(
-    new THREE.SphereGeometry(0.020, 12, 10),
-    new THREE.MeshStandardMaterial({ color: '#f5cfa0', roughness: 0.35 })
-  );
-  paste.position.set(0, 0, -0.12);
-  churuGroup.add(paste);
+  tipMesh.position.set(0, 0, -0.148);
+  churuGroup.add(tipMesh);
+
+  // Creamy Churu puree dollop squeezed out at the tip!
+  const pasteMat = new THREE.MeshStandardMaterial({ color: '#f4c892', roughness: 0.28 });
+  const paste1 = new THREE.Mesh(new THREE.SphereGeometry(0.024, 16, 14), pasteMat);
+  paste1.scale.set(1.05, 0.85, 1.35);
+  paste1.position.set(0, 0.005, -0.172);
+  churuGroup.add(paste1);
+
+  const paste2 = new THREE.Mesh(new THREE.SphereGeometry(0.016, 14, 12), pasteMat);
+  paste2.position.set(0.005, 0.015, -0.162);
+  churuGroup.add(paste2);
+
+  // Stylized slim player fingers pinching the very back edge of the Churu packet (+Z)
+  const skinMat = new THREE.MeshStandardMaterial({ color: '#f2c7a8', roughness: 0.68 });
+  const thumb = new THREE.Mesh(new THREE.CapsuleGeometry(0.013, 0.055, 8, 12), skinMat);
+  thumb.rotation.x = Math.PI * 0.46;
+  thumb.rotation.z = 0.25;
+  thumb.position.set(-0.016, 0.016, 0.135);
+  churuGroup.add(thumb);
+
+  const indexFinger = new THREE.Mesh(new THREE.CapsuleGeometry(0.012, 0.060, 8, 12), skinMat);
+  indexFinger.rotation.x = Math.PI * 0.48;
+  indexFinger.rotation.z = -0.20;
+  indexFinger.position.set(0.016, -0.015, 0.138);
+  churuGroup.add(indexFinger);
+
   churuGroup.visible = false;
   scene.add(churuGroup);
 
   return { room, lapBlanket, yarnBall, churuGroup };
+}
+
+function makeChuruPackTexture() {
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 512;
+  const ctx = c.getContext('2d');
+  // Bright strawberry-salmon Churu gradient
+  const grad = ctx.createLinearGradient(0, 0, 256, 512);
+  grad.addColorStop(0, '#ff5d8f');
+  grad.addColorStop(0.5, '#ff85a1');
+  grad.addColorStop(1, '#ff477e');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 256, 512);
+
+  // White cute label band
+  ctx.fillStyle = '#fff8f2';
+  ctx.fillRect(16, 120, 224, 240);
+
+  // Gold accent stripes
+  ctx.fillStyle = '#ffd166';
+  ctx.fillRect(16, 108, 224, 12);
+  ctx.fillRect(16, 360, 224, 12);
+
+  // Bold "츄르" + tuna icon
+  ctx.fillStyle = '#d93860';
+  ctx.font = '900 58px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('츄르', 128, 232);
+  ctx.fillStyle = '#ff7b54';
+  ctx.font = '800 32px sans-serif';
+  ctx.fillText('CHURU', 128, 290);
+  ctx.font = '46px sans-serif';
+  ctx.fillText('🐟', 128, 344);
+
+  const tex = new THREE.CanvasTexture(c);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }
 
 function makeWoodFloorTexture() {

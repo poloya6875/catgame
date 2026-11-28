@@ -3,9 +3,14 @@ import { CAT_BREEDS } from './catBreeds.js';
 import { Cat3D } from './catModel3D.js';
 import { buildCozyRoom } from './roomScene3D.js';
 import { SoundEngine, Haptics } from './audioHaptics.js';
+import { PhotorealLapRenderer, LAP_RIG_CONFIG } from './lapPhotoreal.js';
 
 const appEl = document.getElementById('app');
 const canvas3d = document.getElementById('scene-canvas');
+const lapLayerEl = document.getElementById('lap-photoreal-layer');
+const lapCanvas = document.getElementById('lap-gl-canvas');
+const lapZoneCanvas = document.getElementById('lap-zone-overlay');
+const lapRenderer = new PhotorealLapRenderer(lapCanvas);
 const menuScreen = document.getElementById('menu-screen');
 const catListEl = document.getElementById('cat-list');
 const hudTop = document.getElementById('top-hud');
@@ -121,6 +126,20 @@ let nextParticleAt = 0;
 let nextHappyMeowAt = 0;
 let shakePower = 0;
 
+// Photorealistic Lap live-rig animation state
+let showLapZones = false;
+let lapBreathPhase = 0;
+let lapRipplePhase = 0;
+let lapDragOffX = 0, lapDragOffY = 0;
+let lapHeadTiltX = 0, lapHeadTiltY = 0;
+let lapTouchUvX = 0.5, lapTouchUvY = 0.5;
+let lapBiteUvX = 0.5, lapBiteUvY = 0.5;
+let lapWatchZoom = 0;
+let lapBiteLunge = 0;
+let lapAnnoyHoldTimer = 0;
+let lapNextBlinkTimer = 3.2;
+let lapBlinkTimer = 0;
+
 const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 const rand = (a, b) => a + Math.random() * (b - a);
 
@@ -162,6 +181,10 @@ function selectCatAndEnterRoom(breed) {
   cat3d.root.position.set(0.0, 0, -0.25);
   cat3d.root.rotation.y = 0.25;
   scene.add(cat3d.root);
+
+  // Preload ultra-photorealistic lap textures in background so jump-to-lap transition is instant!
+  lapRenderer.preloadCat(breed.id);
+  lapLayerEl.classList.remove('active');
 
   affection = 0.22;
   butlerLevel = 1;
@@ -280,6 +303,14 @@ function arriveOnLap() {
   cat3d.poseMode = 'lap_belly';
   cat3d.setIrisMode('normal');
 
+  // Activate ultra-photorealistic live-rendered Lap stage!
+  lapRenderer.setExpression('idle');
+  lapWatchZoom = 0;
+  lapBiteLunge = 0;
+  lapAnnoyHoldTimer = 0;
+  lapLayerEl.classList.add('active');
+  drawLapZoneHints();
+
   strokeEnergy = 0.25;
   annoyance = 0;
   nextWatchTimer = rand(currentBreed.watchMin, currentBreed.watchMax);
@@ -298,6 +329,8 @@ function arriveOnLap() {
 function startJumpOffLap(sulking = false) {
   gameState = 'JUMP_OFF_LAP';
   Snd.stopPurr();
+  lapLayerEl.classList.remove('active');
+  lapLayerEl.style.transform = '';
   watchPanel.style.display = 'none';
   watchVignette.style.opacity = '0';
   lapDock.classList.add('hidden');
@@ -327,11 +360,8 @@ function enterLapWatchMode() {
   watchCareEarned = 0;
   watchPanel.style.display = 'block';
 
-  cat3d.poseMode = 'lap_watch';
-  cat3d.setIrisMode('watch');
-  cat3d.happyEyeAmount = 0;
-  cat3d.angryBrowAmount = 0.92;
-  cat3d.airplaneEars = 0.25;
+  lapRenderer.setExpression('watch');
+  lapRenderer.triggerEarTwitch(0);
 
   Snd.playSfx('watch_alert', 1.0, 0.92);
   Haptics.watchAlert();
@@ -343,18 +373,14 @@ function triggerLapBite() {
   gameState = 'LAP_BITING';
   watchPanel.style.display = 'none';
   watchVignette.style.opacity = '0';
-  biteTimer = 1.85;
+  biteTimer = 2.15;
+  lapBiteLunge = 1.0;
   shakePower = 18;
   strokeEnergy = 0;
   annoyance = 0;
   affection = Math.max(0.05, affection - 0.10);
 
-  cat3d.poseMode = 'lap_bite';
-  cat3d.setIrisMode('watch');
-  cat3d.happyEyeAmount = 0;
-  cat3d.angryBrowAmount = 1.0;
-  cat3d.airplaneEars = 1.0;
-  cat3d.mouthOpen = 0.95;
+  lapRenderer.setExpression('bite');
 
   handEl.src = 'art/hand_bitten.png';
   handEl.style.opacity = '1';
@@ -377,6 +403,7 @@ document.getElementById('btn-back').addEventListener('click', () => {
   Snd.stopPurr();
   isPointerDown = false;
   gameState = 'MENU';
+  lapLayerEl.classList.remove('active');
   watchPanel.style.display = 'none';
   watchVignette.style.opacity = '0';
   hudTop.classList.add('hidden');
@@ -397,6 +424,49 @@ document.getElementById('btn-call-lap').addEventListener('click', callCatToLap);
 document.getElementById('btn-toss-ball').addEventListener('click', tossYarnBall);
 document.getElementById('btn-feed-churu').addEventListener('click', feedChuruTreat);
 document.getElementById('btn-put-down').addEventListener('click', () => startJumpOffLap(false));
+document.getElementById('btn-lap-zones').addEventListener('click', (e) => {
+  showLapZones = !showLapZones;
+  lapZoneCanvas.classList.toggle('visible', showLapZones);
+  e.currentTarget.classList.toggle('active-hint', showLapZones);
+  drawLapZoneHints();
+  Snd.playSfx('ui_tap', 1.05, 0.6);
+});
+
+function drawLapZoneHints() {
+  if (!currentBreed) return;
+  const w = Math.max(1, appEl.clientWidth);
+  const h = Math.max(1, appEl.clientHeight);
+  lapZoneCanvas.width = w;
+  lapZoneCanvas.height = h;
+  const ctx = lapZoneCanvas.getContext('2d');
+  ctx.clearRect(0, 0, w, h);
+  if (!showLapZones) return;
+
+  const cfg = LAP_RIG_CONFIG[currentBreed.id] || LAP_RIG_CONFIG.kkami;
+  const { uMin, uMax, vMin, vMax } = lapRenderer.getCoverCrop();
+  cfg.zones.forEach((z) => {
+    const sx0 = ((z.x - uMin) / (uMax - uMin)) * w;
+    const sy0 = ((z.y - vMin) / (vMax - vMin)) * h;
+    const sw = (z.w / (uMax - uMin)) * w;
+    const sh = (z.h / (vMax - vMin)) * h;
+    const bad = (z.type === 'hindpaws' || z.type === 'tail');
+    ctx.fillStyle = bad ? 'rgba(255, 68, 68, 0.22)' : 'rgba(102, 242, 158, 0.20)';
+    ctx.strokeStyle = bad ? 'rgba(255, 92, 92, 0.85)' : 'rgba(120, 255, 178, 0.85)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(sx0, sy0, sw, sh, 16);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.font = 'bold 13px "Malgun Gothic", sans-serif';
+    ctx.fillStyle = '#fff';
+    ctx.textAlign = 'center';
+    ctx.shadowColor = 'rgba(0,0,0,0.85)';
+    ctx.shadowBlur = 4;
+    ctx.fillText(z.label, sx0 + sw * 0.5, sy0 + sh * 0.5 + 5);
+  });
+}
+window.addEventListener('resize', drawLapZoneHints);
 
 // ================= POINTER / 3D RAYCAST INTERACTION =================
 function toAppCoords(e) {
@@ -404,21 +474,7 @@ function toAppCoords(e) {
   return { x: e.clientX - r.left, y: e.clientY - r.top };
 }
 
-function raycastCatZone(localX, localY) {
-  if (!cat3d) return null;
-  const w = Math.max(1, appEl.clientWidth);
-  const h = Math.max(1, appEl.clientHeight);
-  ndc.x = (localX / w) * 2 - 1;
-  ndc.y = -(localY / h) * 2 + 1;
-  raycaster.setFromCamera(ndc, camera);
-  const hits = raycaster.intersectObjects(cat3d.hitMeshes, false);
-  if (hits.length > 0) {
-    return hits[0].object.userData.petZone || 'belly';
-  }
-  return null;
-}
-
-canvas3d.addEventListener('pointerdown', (e) => {
+function handleStagePointerDown(e) {
   if (gameState === 'MENU') return;
   Snd.unlockAndLoad();
   isPointerDown = true;
@@ -426,7 +482,7 @@ canvas3d.addEventListener('pointerdown', (e) => {
   ptrX = lastPtrX = p.x;
   ptrY = lastPtrY = p.y;
 
-  // In Room mode, tapping directly on the 3D cat or lap cushion also calls/pets the cat!
+  // In Room mode, tapping directly on the 3D cat or lap cushion also calls the cat!
   if (gameState === 'ROOM_ROAM' || gameState === 'ROOM_CHASE_BALL') {
     const w = Math.max(1, appEl.clientWidth);
     const h = Math.max(1, appEl.clientHeight);
@@ -439,7 +495,9 @@ canvas3d.addEventListener('pointerdown', (e) => {
       callCatToLap();
     }
   }
-});
+}
+canvas3d.addEventListener('pointerdown', handleStagePointerDown);
+lapCanvas.addEventListener('pointerdown', handleStagePointerDown);
 
 window.addEventListener('pointermove', (e) => {
   if (!isPointerDown) return;
@@ -699,17 +757,8 @@ function animate(now) {
       }
     }
 
-    // ---------- PHASE 3: CLOSE-UP 3D LAP PETTING, WATCHING & BITING ----------
+    // ---------- PHASE 3: ULTRA-PHOTOREALISTIC LIVE-RENDERED LAP PETTING, WATCHING & BITING ----------
     else if (gameState === 'LAP_PETTING' || gameState === 'LAP_WATCHING' || gameState === 'LAP_BITING') {
-      // Intimate Nintendogs close-up 3D Lap Camera (full head + ears + belly + paws framed cleanly!)
-      if (gameState === 'LAP_WATCHING') {
-        camPosTarget.set(0, 1.56, 2.68);
-        camLookTarget.set(0, 0.68, 1.58);
-      } else {
-        camPosTarget.set(0, 1.62, 2.78);
-        camLookTarget.set(0, 0.64, 1.60);
-      }
-
       // Update white-sleeved hand sprite overlay
       if (gameState === 'LAP_BITING') {
         handX += (w * 0.5 - handX) * Math.min(1, dt * 9);
@@ -720,28 +769,43 @@ function animate(now) {
         handY += (ptrY - handY) * Math.min(1, dt * 22);
         const tRot = THREE.MathUtils.clamp(-dxPx * 0.45, -18, 18);
         handRot += (tRot - handRot) * Math.min(1, dt * 14);
-        handEl.style.opacity = '0.94';
+        handEl.style.opacity = '0.92';
       } else {
         handX += (w * 0.75 - handX) * Math.min(1, dt * 5);
         handY += (h * 0.82 - handY) * Math.min(1, dt * 5);
         handRot += (10 - handRot) * Math.min(1, dt * 8);
-        handEl.style.opacity = '0.48';
+        handEl.style.opacity = '0.45';
       }
       handEl.style.left = `${handX}px`;
       handEl.style.top = `${handY}px`;
       handEl.style.transform = `rotate(${handRot}deg)`;
 
-      // Raycast 3D cat zone under finger!
+      const uvX = Math.min(1, Math.max(0, ptrX / w));
+      const uvY = Math.min(1, Math.max(0, 1 - ptrY / h));
+
       if (isPointerDown && gameState !== 'LAP_BITING') {
-        const moveSpeed = Math.hypot(dxPx / w, dyPx / h) / Math.max(0.001, dt);
-        const zone = raycastCatZone(ptrX, ptrY);
+        lapTouchUvX = lapBiteUvX = uvX;
+        lapTouchUvY = lapBiteUvY = uvY;
+
+        const dUvX = dxPx / w;
+        const dUvY = -dyPx / h;
+        const moveSpeed = Math.hypot(dUvX, dUvY) / Math.max(0.001, dt);
+
+        lapDragOffX += (THREE.MathUtils.clamp(dUvX * 1.4, -0.032, 0.032) - lapDragOffX) * Math.min(1, dt * 18);
+        lapDragOffY += (THREE.MathUtils.clamp(dUvY * 1.4, -0.032, 0.032) - lapDragOffY) * Math.min(1, dt * 18);
+        lapRipplePhase += dt * (8 + moveSpeed * 12);
+
+        const zone = lapRenderer.hitTestZone(ptrX, ptrY, w, h);
 
         if (zone === 'tail' || zone === 'hindpaws') {
-          if (moveSpeed > 0.07) {
-            strokeEnergy = Math.max(0, strokeEnergy - dt * 2.4);
+          if (moveSpeed > 0.065) {
+            strokeEnergy = Math.max(0, strokeEnergy - dt * 2.5);
             annoyance += dt * 0.92;
-            cat3d.airplaneEars = Math.min(1, cat3d.airplaneEars + dt * 6);
-            cat3d.angryBrowAmount = Math.min(0.8, cat3d.angryBrowAmount + dt * 5);
+            lapAnnoyHoldTimer = 1.15;
+            if (gameState === 'LAP_PETTING') {
+              lapRenderer.setExpression('annoy');
+              lapRenderer.triggerEarTwitch(0);
+            }
 
             if (now > nextParticleAt) {
               nextParticleAt = now + 330;
@@ -761,12 +825,13 @@ function animate(now) {
             strokeEnergy = Math.min(1, strokeEnergy + dt * 2.5 * gain);
             affection = Math.min(1, affection + dt * 0.055 * bonus);
             annoyance = Math.max(0, annoyance - dt * 0.7);
+            lapAnnoyHoldTimer = Math.max(0, lapAnnoyHoldTimer - dt * 2.5);
 
-            cat3d.bellyJiggle = Math.min(1, cat3d.bellyJiggle + dt * 5);
-            const normLeanX = (ptrX / w - 0.5) * 2;
-            const normLeanY = (ptrY / h - 0.45) * 2;
-            cat3d.petLean.x += (normLeanX - cat3d.petLean.x) * Math.min(1, dt * 8);
-            cat3d.petLean.y += (normLeanY - cat3d.petLean.y) * Math.min(1, dt * 8);
+            if (zone === 'chin' || zone === 'head') {
+              lapHeadTiltX += ((uvX - 0.5) * 0.028 - lapHeadTiltX) * Math.min(1, dt * 6);
+              lapHeadTiltY += ((uvY - 0.76) * 0.020 - lapHeadTiltY) * Math.min(1, dt * 6);
+              if (Math.random() < dt * 1.8) lapRenderer.triggerEarTwitch(uvX < 0.5 ? -1 : 1);
+            }
 
             if (gameState === 'LAP_WATCHING') {
               watchCareEarned += dt * 0.65 * bonus;
@@ -790,9 +855,12 @@ function animate(now) {
           strokeEnergy = Math.max(0, strokeEnergy - dt * 1.35);
         }
       } else {
+        lapDragOffX += (0 - lapDragOffX) * Math.min(1, dt * 12);
+        lapDragOffY += (0 - lapDragOffY) * Math.min(1, dt * 12);
+        lapHeadTiltX += (0 - lapHeadTiltX) * Math.min(1, dt * 4);
+        lapHeadTiltY += (0 - lapHeadTiltY) * Math.min(1, dt * 4);
         strokeEnergy = Math.max(0, strokeEnergy - dt * 1.35);
         annoyance = Math.max(0, annoyance - dt * 0.3);
-        cat3d.petLean.lerp(new THREE.Vector2(0, 0), Math.min(1, dt * 5));
       }
 
       // Level up check
@@ -802,16 +870,32 @@ function animate(now) {
         Snd.playSfx('meow_happy', currentBreed.meowPitch * 1.08, 0.88);
       }
 
-      // Sub-state transitions on Lap
+      // Sub-state transitions on Photorealistic Lap
       if (gameState === 'LAP_PETTING') {
-        cat3d.poseMode = 'lap_belly';
-        cat3d.purrAmount = strokeEnergy;
-        cat3d.happyEyeAmount += ((strokeEnergy > 0.24 ? 0.96 : 0) - cat3d.happyEyeAmount) * Math.min(1, dt * 7);
-        cat3d.angryBrowAmount += (0 - cat3d.angryBrowAmount) * Math.min(1, dt * 6);
-        cat3d.airplaneEars += (0 - cat3d.airplaneEars) * Math.min(1, dt * 6);
-        cat3d.setIrisMode(strokeEnergy > 0.24 ? 'happy' : 'normal');
+        lapWatchZoom = Math.max(0, lapWatchZoom - dt * 4.0);
+        lapBiteLunge = Math.max(0, lapBiteLunge - dt * 6.0);
+        if (lapAnnoyHoldTimer > 0) {
+          lapAnnoyHoldTimer -= dt;
+        } else if (strokeEnergy > 0.24) {
+          lapRenderer.setExpression('happy');
+        } else {
+          // Natural feline slow-blink ("눈 키스") when relaxed & idle!
+          if (lapBlinkTimer > 0) {
+            lapBlinkTimer -= dt;
+            if (lapBlinkTimer <= 0) lapRenderer.setExpression('idle');
+          } else {
+            lapNextBlinkTimer -= dt;
+            if (lapNextBlinkTimer <= 0) {
+              lapBlinkTimer = 0.22;
+              lapNextBlinkTimer = rand(3.4, 6.0);
+              lapRenderer.setExpression('happy');
+            } else {
+              lapRenderer.setExpression('idle');
+            }
+          }
+        }
 
-        const breathSwell = 0.5 + 0.5 * Math.sin(cat3d.breathPhase);
+        const breathSwell = 0.5 + 0.5 * Math.sin(lapBreathPhase);
         Snd.updatePurr(strokeEnergy, dt);
         Haptics.tickPurr(strokeEnergy, breathSwell);
 
@@ -821,6 +905,7 @@ function animate(now) {
         }
       } else if (gameState === 'LAP_WATCHING') {
         watchRemaining -= dt;
+        lapWatchZoom = Math.min(1, lapWatchZoom + dt * 4.5);
         watchVignette.style.opacity = `${0.55 + 0.35 * Math.sin(now * 0.01)}`;
         watchCareFill.style.width = `${Math.min(100, Math.round(watchCareEarned * 100))}%`;
         watchTimeFill.style.width = `${Math.max(0, (watchRemaining / currentBreed.watchDur) * 100)}%`;
@@ -829,13 +914,12 @@ function animate(now) {
         if (strokeEnergy > 0.2) Haptics.tickPurr(strokeEnergy * 0.5, 0.6);
 
         if (watchCareEarned >= 1.0) {
-          // Passed the bossy 3D stare inspection!
           gameState = 'LAP_PETTING';
           watchPanel.style.display = 'none';
           watchVignette.style.opacity = '0';
           affection = Math.min(1, affection + 0.12);
           strokeEnergy = 1.0;
-          cat3d.setIrisMode('happy');
+          lapRenderer.setExpression('happy');
           Snd.playSfx('meow_happy', currentBreed.meowPitch, 0.85);
           speechBubble.textContent = pick(currentBreed.passLines);
           nextWatchTimer = rand(currentBreed.watchMin, currentBreed.watchMax);
@@ -845,14 +929,48 @@ function animate(now) {
       } else if (gameState === 'LAP_BITING') {
         Snd.updatePurr(0, dt);
         biteTimer -= dt;
-        cat3d.mouthOpen = 0.45 + 0.45 * Math.abs(Math.sin(now * 0.025));
+        const targetLunge = biteTimer > 1.45 ? 1.0 : 0.0;
+        lapBiteLunge += (targetLunge - lapBiteLunge) * Math.min(1, dt * 9.0);
         biteFlash.style.opacity = `${Math.max(0, parseFloat(biteFlash.style.opacity || 0) - dt * 1.6)}`;
         if (biteTimer <= 0) {
-          cat3d.mouthOpen = 0;
           handEl.src = 'art/hand_pet.png';
-          // After biting your hand, the grumpy cat hops off your lap back into the room!
+          // After biting your hand in photorealistic close-up, fade back to 3D room as she hops off sulking!
           startJumpOffLap(true);
         }
+      }
+
+      // Render ultra-photorealistic 2.5D animated Lap stage!
+      const breathRate = (gameState === 'LAP_PETTING' && strokeEnergy > 0.25) ? 3.2 : 2.1;
+      lapBreathPhase += dt * breathRate;
+      const breathAmp = (gameState === 'LAP_PETTING' && strokeEnergy > 0.25) ? 0.020 : (gameState === 'LAP_WATCHING' ? 0.006 : 0.013);
+      const rippleStr = (isPointerDown && gameState !== 'LAP_BITING') ? Math.min(1, 0.35 + strokeEnergy * 0.65) : 0;
+
+      lapRenderer.render(dt, {
+        breathPhase: lapBreathPhase,
+        breathAmp,
+        purrAmount: strokeEnergy,
+        annoyAmount: Math.max(annoyance, lapAnnoyHoldTimer > 0 ? 0.75 : 0),
+        touchUvX: lapTouchUvX,
+        touchUvY: lapTouchUvY,
+        dragOffX: lapDragOffX,
+        dragOffY: lapDragOffY,
+        ripplePhase: lapRipplePhase,
+        rippleStr,
+        headTiltX: lapHeadTiltX,
+        headTiltY: lapHeadTiltY,
+        watchZoom: lapWatchZoom,
+        biteLunge: lapBiteLunge,
+        biteUvX: lapBiteUvX,
+        biteUvY: lapBiteUvY
+      });
+
+      // Screen shake on photorealistic lap layer during bite!
+      if (shakePower > 0.2) {
+        const sx = rand(-shakePower, shakePower);
+        const sy = rand(-shakePower, shakePower);
+        lapLayerEl.style.transform = `translate(${sx}px, ${sy}px)`;
+      } else {
+        lapLayerEl.style.transform = '';
       }
     }
 

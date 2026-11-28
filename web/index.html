@@ -41,6 +41,22 @@
   #scene-canvas {
     position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1;
   }
+  #lap-photoreal-layer {
+    position: absolute; inset: 0; z-index: 3;
+    opacity: 0; pointer-events: none;
+    transform: scale(1.06);
+    transition: opacity 0.42s ease, transform 0.42s ease;
+    will-change: opacity, transform;
+  }
+  #lap-photoreal-layer.active {
+    opacity: 1; pointer-events: auto; transform: scale(1.0);
+  }
+  #lap-gl-canvas, #lap-zone-overlay {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block;
+  }
+  #lap-zone-overlay { pointer-events: none; opacity: 0; transition: opacity 0.22s ease; }
+  #lap-zone-overlay.visible { opacity: 1; }
+  .hud-btn.active-hint { background: rgba(255, 196, 82, 0.46); color: #fff6d6; }
 
   /* ================= MENU SCREEN (Translucent over live 3D room!) ================= */
   #menu-screen {
@@ -237,6 +253,12 @@
 <div id="app">
   <canvas id="scene-canvas"></canvas>
 
+  <!-- ULTRA-PHOTOREALISTIC LIVE-RENDERED LAP CLOSE-UP STAGE -->
+  <div id="lap-photoreal-layer">
+    <canvas id="lap-gl-canvas"></canvas>
+    <canvas id="lap-zone-overlay"></canvas>
+  </div>
+
   <div id="watch-vignette"></div>
   <div id="vfx-layer"></div>
   <img id="player-hand" src="art/hand_pet.png" alt="hand">
@@ -275,7 +297,8 @@
 
   <!-- LAP MODE DOCK -->
   <div id="lap-dock" class="action-dock hidden">
-    <button class="dock-btn" id="btn-put-down" style="max-width:210px;">🔽 바닥으로 내려놓기 (공놀이/간식)</button>
+    <button class="dock-btn" id="btn-lap-zones" style="max-width:130px;">🐾 부위 힌트</button>
+    <button class="dock-btn" id="btn-put-down" style="max-width:195px;">🔽 거실로 내려놓기</button>
   </div>
 
   <!-- WATCH CHALLENGE PANEL -->

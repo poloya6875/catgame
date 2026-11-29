@@ -1,5 +1,4 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { RoomEnvironment } from '../vendor/addons/RoomEnvironment.js';
 import { CAT_BREEDS } from './catBreeds.js';
 import { Cat3D } from './catModel3D.js';
 import { buildCozyRoom } from './roomScene3D.js';
@@ -10,8 +9,35 @@ const appEl = document.getElementById('app');
 const canvas3d = document.getElementById('scene-canvas');
 const lapLayerEl = document.getElementById('lap-photoreal-layer');
 const lapCanvas = document.getElementById('lap-gl-canvas');
+const veoLapVideo = document.getElementById('veo-lap-video');
 const lapZoneCanvas = document.getElementById('lap-zone-overlay');
 const lapRenderer = new PhotorealLapRenderer(lapCanvas);
+
+// Plug-and-play Veo 3 .mp4 video manifest loader for Photoreal Lap Stage!
+let videoManifest = {};
+let activeVeoKey = '';
+fetch('art/video/manifest.json')
+  .then((r) => (r.ok ? r.json() : {}))
+  .then((j) => { videoManifest = j || {}; })
+  .catch(() => { videoManifest = {}; });
+
+function setLapVisual(expr) {
+  lapRenderer.setExpression(expr);
+  if (!currentBreed || !veoLapVideo) return;
+  const vKey = `${currentBreed.id}_lap_${expr}`;
+  const file = videoManifest[vKey];
+  if (file) {
+    if (activeVeoKey !== vKey) {
+      activeVeoKey = vKey;
+      veoLapVideo.src = `art/video/${file}`;
+      veoLapVideo.play().catch(() => {});
+    }
+    veoLapVideo.classList.add('active');
+  } else {
+    activeVeoKey = '';
+    veoLapVideo.classList.remove('active');
+  }
+}
 const menuScreen = document.getElementById('menu-screen');
 const catListEl = document.getElementById('cat-list');
 const hudTop = document.getElementById('top-hud');
@@ -43,16 +69,11 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.22;
+renderer.toneMappingExposure = 1.06;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#f5ebdf');
 scene.fog = new THREE.Fog('#f5ebdf', 5.5, 11.5);
-
-// Studio HDRI environment reflection for photorealistic fur sheen & glossy cat eyes!
-const pmremGen = new THREE.PMREMGenerator(renderer);
-scene.environment = pmremGen.fromScene(new RoomEnvironment(), 0.04).texture;
-scene.environmentIntensity = 0.68;
 
 const camera = new THREE.PerspectiveCamera(44, 9 / 16, 0.08, 25);
 const camPosCur = new THREE.Vector3(0, 1.55, 2.55);
@@ -168,33 +189,41 @@ CAT_BREEDS.forEach((breed) => {
       </div>
       <div class="cat-desc">${breed.desc}</div>
     </div>
-    <div class="cat-go-btn">만나러<br>가기 ▶</div>
+    <div class="cat-btn-col">
+      <button class="cat-go-btn" type="button">🏠 3D 거실</button>
+      <button class="cat-lap-btn" type="button">💕 바로 무릎</button>
+    </div>
   `;
+  card.querySelector('.cat-lap-btn').addEventListener('click', async (ev) => {
+    ev.stopPropagation();
+    await Snd.unlockAndLoad();
+    selectCatAndEnterRoom(breed, true);
+  });
   card.addEventListener('click', async () => {
     await Snd.unlockAndLoad();
-    selectCatAndEnterRoom(breed);
+    selectCatAndEnterRoom(breed, false);
   });
   catListEl.appendChild(card);
 });
 
-function selectCatAndEnterRoom(breed) {
+function selectCatAndEnterRoom(breed, goDirectLap = false) {
   currentBreed = breed;
   Snd.purrPitch = breed.purrPitch;
   Snd.meowPitch = breed.meowPitch;
   Snd.playSfx('trill_select', breed.meowPitch, 0.88);
 
-  if (!cat3d) {
-    cat3d = new Cat3D(breed);
-    scene.add(cat3d.root);
-  } else {
-    cat3d.setBreed(breed);
+  if (cat3d) {
+    scene.remove(cat3d.root);
   }
+  cat3d = new Cat3D(breed);
   cat3d.root.position.set(0.0, 0, -0.25);
-  cat3d.root.rotation.set(0, 0.25, 0);
+  cat3d.root.rotation.y = 0.25;
+  scene.add(cat3d.root);
 
   // Preload ultra-photorealistic lap textures in background so jump-to-lap transition is instant!
   lapRenderer.preloadCat(breed.id);
   lapLayerEl.classList.remove('active');
+  if (veoLapVideo) veoLapVideo.classList.remove('active');
 
   affection = 0.22;
   butlerLevel = 1;
@@ -205,7 +234,11 @@ function selectCatAndEnterRoom(breed) {
 
   menuScreen.classList.add('hidden');
   hudTop.classList.remove('hidden');
-  enterRoomRoam(true);
+  if (goDirectLap) {
+    arriveOnLap();
+  } else {
+    enterRoomRoam(true);
+  }
 }
 
 function enterRoomRoam(initial = false) {
@@ -318,8 +351,8 @@ function arriveOnLap() {
   cat3d.poseMode = 'lap_belly';
   cat3d.setIrisMode('normal');
 
-  // Activate ultra-photorealistic live-rendered Lap stage!
-  lapRenderer.setExpression('idle');
+  // Activate ultra-photorealistic live-rendered Lap stage (+ Veo 3 video slot)!
+  setLapVisual('idle');
   lapWatchZoom = 0;
   lapBiteLunge = 0;
   lapAnnoyHoldTimer = 0;
@@ -375,7 +408,7 @@ function enterLapWatchMode() {
   watchCareEarned = 0;
   watchPanel.style.display = 'block';
 
-  lapRenderer.setExpression('watch');
+  setLapVisual('watch');
   lapRenderer.triggerEarTwitch(0);
 
   Snd.playSfx('watch_alert', 1.0, 0.92);
@@ -395,7 +428,7 @@ function triggerLapBite() {
   annoyance = 0;
   affection = Math.max(0.05, affection - 0.10);
 
-  lapRenderer.setExpression('bite');
+  setLapVisual('bite');
 
   handEl.src = 'art/hand_bitten.png';
   handEl.style.opacity = '1';
@@ -663,16 +696,16 @@ function animate(now) {
     // ---------- PHASE 1: LIVING ROOM STATES (Nintendogs 1st-Person Eye-Level Cameras!) ----------
     if (gameState === 'ROOM_ROAM') {
       // Natural seated eye-level 1st-person view in the living room, gently tracking the cat
-      const camR = 1.35;
-      const camY = THREE.MathUtils.clamp(0.62 + roomOrbitPitch * 0.85, 0.36, 1.05);
-      const focusX = cat3d.root.position.x * 0.65;
-      const focusZ = cat3d.root.position.z * 0.60;
+      const camR = 1.72;
+      const camY = THREE.MathUtils.clamp(0.74 + roomOrbitPitch * 0.95, 0.42, 1.15);
+      const focusX = cat3d.root.position.x * 0.55;
+      const focusZ = cat3d.root.position.z * 0.50;
       camPosTarget.set(
         focusX + Math.sin(roomOrbitYaw) * camR,
         camY,
-        Math.min(1.38, focusZ + Math.cos(roomOrbitYaw) * camR)
+        Math.min(1.42, focusZ + Math.cos(roomOrbitYaw) * camR)
       );
-      camLookTarget.set(cat3d.root.position.x * 0.85, 0.28, cat3d.root.position.z * 0.85);
+      camLookTarget.set(cat3d.root.position.x * 0.82, 0.30, cat3d.root.position.z * 0.78);
 
       roamTimer -= dt;
       autoClimbTimer -= dt;
@@ -853,7 +886,7 @@ function animate(now) {
             annoyance += dt * 0.92;
             lapAnnoyHoldTimer = 1.15;
             if (gameState === 'LAP_PETTING') {
-              lapRenderer.setExpression('annoy');
+              setLapVisual('annoy');
               lapRenderer.triggerEarTwitch(0);
             }
 
@@ -927,7 +960,7 @@ function animate(now) {
         if (lapAnnoyHoldTimer > 0) {
           lapAnnoyHoldTimer -= dt;
         } else if (strokeEnergy > 0.24) {
-          lapRenderer.setExpression('happy');
+          setLapVisual('happy');
         } else {
           // Natural feline slow-blink ("눈 키스") when relaxed & idle!
           if (lapBlinkTimer > 0) {
@@ -938,7 +971,7 @@ function animate(now) {
             if (lapNextBlinkTimer <= 0) {
               lapBlinkTimer = 0.22;
               lapNextBlinkTimer = rand(3.4, 6.0);
-              lapRenderer.setExpression('happy');
+              setLapVisual('happy');
             } else {
               lapRenderer.setExpression('idle');
             }
@@ -969,7 +1002,7 @@ function animate(now) {
           watchVignette.style.opacity = '0';
           affection = Math.min(1, affection + 0.12);
           strokeEnergy = 1.0;
-          lapRenderer.setExpression('happy');
+          setLapVisual('happy');
           Snd.playSfx('meow_happy', currentBreed.meowPitch, 0.85);
           speechBubble.textContent = pick(currentBreed.passLines);
           nextWatchTimer = rand(currentBreed.watchMin, currentBreed.watchMax);

@@ -1,4 +1,5 @@
 import * as THREE from '../vendor/three.module.min.js';
+import { RoomEnvironment } from '../vendor/addons/RoomEnvironment.js';
 import { CAT_BREEDS } from './catBreeds.js';
 import { Cat3D } from './catModel3D.js';
 import { buildCozyRoom } from './roomScene3D.js';
@@ -42,11 +43,16 @@ renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.06;
+renderer.toneMappingExposure = 1.22;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color('#f5ebdf');
 scene.fog = new THREE.Fog('#f5ebdf', 5.5, 11.5);
+
+// Studio HDRI environment reflection for photorealistic fur sheen & glossy cat eyes!
+const pmremGen = new THREE.PMREMGenerator(renderer);
+scene.environment = pmremGen.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.68;
 
 const camera = new THREE.PerspectiveCamera(44, 9 / 16, 0.08, 25);
 const camPosCur = new THREE.Vector3(0, 1.55, 2.55);
@@ -177,13 +183,14 @@ function selectCatAndEnterRoom(breed) {
   Snd.meowPitch = breed.meowPitch;
   Snd.playSfx('trill_select', breed.meowPitch, 0.88);
 
-  if (cat3d) {
-    scene.remove(cat3d.root);
+  if (!cat3d) {
+    cat3d = new Cat3D(breed);
+    scene.add(cat3d.root);
+  } else {
+    cat3d.setBreed(breed);
   }
-  cat3d = new Cat3D(breed);
   cat3d.root.position.set(0.0, 0, -0.25);
-  cat3d.root.rotation.y = 0.25;
-  scene.add(cat3d.root);
+  cat3d.root.rotation.set(0, 0.25, 0);
 
   // Preload ultra-photorealistic lap textures in background so jump-to-lap transition is instant!
   lapRenderer.preloadCat(breed.id);
@@ -656,16 +663,16 @@ function animate(now) {
     // ---------- PHASE 1: LIVING ROOM STATES (Nintendogs 1st-Person Eye-Level Cameras!) ----------
     if (gameState === 'ROOM_ROAM') {
       // Natural seated eye-level 1st-person view in the living room, gently tracking the cat
-      const camR = 1.72;
-      const camY = THREE.MathUtils.clamp(0.74 + roomOrbitPitch * 0.95, 0.42, 1.15);
-      const focusX = cat3d.root.position.x * 0.55;
-      const focusZ = cat3d.root.position.z * 0.50;
+      const camR = 1.35;
+      const camY = THREE.MathUtils.clamp(0.62 + roomOrbitPitch * 0.85, 0.36, 1.05);
+      const focusX = cat3d.root.position.x * 0.65;
+      const focusZ = cat3d.root.position.z * 0.60;
       camPosTarget.set(
         focusX + Math.sin(roomOrbitYaw) * camR,
         camY,
-        Math.min(1.42, focusZ + Math.cos(roomOrbitYaw) * camR)
+        Math.min(1.38, focusZ + Math.cos(roomOrbitYaw) * camR)
       );
-      camLookTarget.set(cat3d.root.position.x * 0.82, 0.30, cat3d.root.position.z * 0.78);
+      camLookTarget.set(cat3d.root.position.x * 0.85, 0.28, cat3d.root.position.z * 0.85);
 
       roamTimer -= dt;
       autoClimbTimer -= dt;

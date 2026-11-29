@@ -41,6 +41,12 @@
   #scene-canvas {
     position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 1;
   }
+  #veo-room-video {
+    position: absolute; inset: 0; width: 100%; height: 100%; display: block; z-index: 2;
+    object-fit: cover; pointer-events: none;
+    opacity: 0; transition: opacity 0.35s ease;
+  }
+  #veo-room-video.active { opacity: 1; }
   #lap-photoreal-layer {
     position: absolute; inset: 0; z-index: 3;
     opacity: 0; pointer-events: none;
@@ -267,6 +273,8 @@
 <body>
 <div id="app">
   <canvas id="scene-canvas"></canvas>
+  <!-- REALISTIC VEO 3 LIVING ROOM VIDEO LAYER (auto-plays when registered in art/video/manifest.json!) -->
+  <video id="veo-room-video" autoplay loop muted playsinline></video>
 
   <!-- ULTRA-PHOTOREALISTIC LIVE-RENDERED LAP CLOSE-UP STAGE (+ Veo 3 .mp4 Video Slot!) -->
   <div id="lap-photoreal-layer">

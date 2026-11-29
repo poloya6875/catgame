@@ -7,19 +7,48 @@ import { PhotorealLapRenderer, LAP_RIG_CONFIG } from './lapPhotoreal.js';
 
 const appEl = document.getElementById('app');
 const canvas3d = document.getElementById('scene-canvas');
+const veoRoomVideo = document.getElementById('veo-room-video');
 const lapLayerEl = document.getElementById('lap-photoreal-layer');
 const lapCanvas = document.getElementById('lap-gl-canvas');
 const veoLapVideo = document.getElementById('veo-lap-video');
 const lapZoneCanvas = document.getElementById('lap-zone-overlay');
 const lapRenderer = new PhotorealLapRenderer(lapCanvas);
 
-// Plug-and-play Veo 3 .mp4 video manifest loader for Photoreal Lap Stage!
-let videoManifest = {};
+// Plug-and-play Veo 3 .mp4 video manifest loader for BOTH Living Room & Photoreal Lap Stages!
+let videoManifest = { kkami_room_idle: 'kkami_room_idle.mp4' };
+let activeRoomVeoKey = '';
 let activeVeoKey = '';
 fetch('art/video/manifest.json')
   .then((r) => (r.ok ? r.json() : {}))
-  .then((j) => { videoManifest = j || {}; })
-  .catch(() => { videoManifest = {}; });
+  .then((j) => {
+    videoManifest = Object.assign({}, videoManifest, j || {});
+    if (gameState === 'ROOM_ROAM') setRoomVideo('room_idle');
+  })
+  .catch(() => {});
+
+function setRoomVideo(slot) {
+  if (!veoRoomVideo) return;
+  if (!currentBreed || !slot) {
+    activeRoomVeoKey = '';
+    veoRoomVideo.classList.remove('active');
+    try { veoRoomVideo.pause(); } catch (_) {}
+    return;
+  }
+  const vKey = `${currentBreed.id}_${slot}`;
+  const file = videoManifest[vKey];
+  if (file) {
+    if (activeRoomVeoKey !== vKey) {
+      activeRoomVeoKey = vKey;
+      veoRoomVideo.src = `art/video/${file}`;
+    }
+    veoRoomVideo.play().catch(() => {});
+    veoRoomVideo.classList.add('active');
+  } else {
+    activeRoomVeoKey = '';
+    veoRoomVideo.classList.remove('active');
+    try { veoRoomVideo.pause(); } catch (_) {}
+  }
+}
 
 function setLapVisual(expr) {
   lapRenderer.setExpression(expr);
@@ -252,6 +281,7 @@ function enterRoomRoam(initial = false) {
 
   roomDock.classList.remove('hidden');
   lapDock.classList.add('hidden');
+  setRoomVideo('room_idle');
 
   cat3d.setIrisMode('normal');
   cat3d.happyEyeAmount = 0;
@@ -289,6 +319,7 @@ function callCatToLap() {
   churuGroup.visible = false;
 
   gameState = 'APPROACH_LAP';
+  setRoomVideo('room_approach');
   catGoal.set(0, 0, 0.72);
   cat3d.setIrisMode('normal');
   cat3d.angryBrowAmount = 0;
@@ -312,6 +343,7 @@ function tossYarnBall() {
   ballVel.set(rand(-0.85, 0.85) - Math.sin(roomOrbitYaw) * 1.1, 1.85, rand(-1.95, -1.25));
 
   gameState = 'ROOM_CHASE_BALL';
+  setRoomVideo('room_ball');
   roamTimer = 6.2;
   speechBubble.textContent = `🧶 털실공을 톡 던졌어요! ${currentBreed.name}가 눈을 반짝이며 달려가요!`;
   updateHud();
@@ -323,6 +355,7 @@ function feedChuruTreat() {
   Snd.playSfx('meow_happy', currentBreed.meowPitch * 1.05, 0.88);
 
   gameState = 'ROOM_TREAT';
+  setRoomVideo('room_churu');
   treatTimer = 4.8;
   churuHandX = 0;
   churuHandY = 0;
@@ -343,6 +376,7 @@ function startJumpToLap() {
 
 function arriveOnLap() {
   gameState = 'LAP_PETTING';
+  setRoomVideo(null);
   roomDock.classList.add('hidden');
   lapDock.classList.remove('hidden');
 
@@ -451,6 +485,8 @@ document.getElementById('btn-back').addEventListener('click', () => {
   Snd.stopPurr();
   isPointerDown = false;
   gameState = 'MENU';
+  setRoomVideo(null);
+  if (veoLapVideo) veoLapVideo.classList.remove('active');
   lapLayerEl.classList.remove('active');
   watchPanel.style.display = 'none';
   watchVignette.style.opacity = '0';

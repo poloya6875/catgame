@@ -79,10 +79,10 @@
   .btn:disabled { opacity: 0.6; }
 
   /* 도크 (거실/무릎): 기본은 화면 아래 빈 공간, 낮은 화면에서는 영상 하단에 겹침 */
-  .dock { display: none; gap: 8px; padding: 10px; justify-content: center; background: #f5ebdf; }
+  .dock { display: none; gap: 8px; padding: 10px; justify-content: center; background: #f5ebdf; pointer-events: none; } /* 여백은 터치를 스테이지로 통과 (낮은 화면에서 도크가 영상 위에 겹침) */
   .dock.show { display: flex; }
   .dock button {
-    flex: 1 1 auto; white-space: nowrap; min-height: 48px; padding: 6px 8px; border: none; border-radius: 16px; cursor: pointer;
+    pointer-events: auto; flex: 1 1 auto; white-space: nowrap; min-height: 48px; padding: 6px 8px; border: none; border-radius: 16px; cursor: pointer;
     font: inherit; font-size: 13px; font-weight: 800; color: #4a3326; background: #ffe3c4; box-shadow: 0 3px 0 #d4a878;
   }
   .dock button:disabled { opacity: 0.45; box-shadow: none; }

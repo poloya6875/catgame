@@ -8,6 +8,12 @@
 // - 비루프 조각이 끝나면 마지막 프레임에 머무른다(되감기/비우기 없음). 다음 play()까지 그대로.
 // - 루프 조각은 크로스페이드를 시작하자마자 'looping'으로 resolve 한다.
 // - 모르는 이름 / 로드 실패 / play() 거부(NotAllowedError 등)는 던지지 않고 'error'로 resolve 한다.
+// - onEnded(name)는 "이 비루프 조각은 끝났으니 다음으로 넘어가라"는 진행 신호다. 정상 종료뿐 아니라
+//   비루프 조각의 진짜 실패(로드 오류 / 준비 시간 초과 / play() 거부)에서도 현재 play에 대해 정확히
+//   한 번 호출된다. 대체(supersede)된 play에서는 절대 호출되지 않는다. 루프 조각의 실패는 'error'만 반환.
+// - play()의 Promise는 'error'가 실패와 대체(supersede)를 모두 뜻하므로, 호출자는 Promise 결과로
+//   흐름을 제어하면 안 된다. 흐름 제어는 onEnded로만 한다.
+// - pause()가 play() 진행 중에 끼어들어도(AbortError) 조각은 죽지 않고, resume() 때 재생이 시작된다.
 // - 비루프 조각은 ended 이벤트가 안 와도 (end-start)+2초 뒤에 onEnded를 호출한다.
 //
 // import 시점에는 DOM을 건드리지 않는다. DOM은 생성자에서만 만진다.
@@ -35,6 +41,7 @@ export class ClipPlayer {
     this._seq = 0;
     this._cur = null; // 현재(가장 최근) play 상태
     this._paused = false;
+    this._pauseCount = 0;
     this._fadeTimer = null;
 
     const cs = typeof getComputedStyle === 'function' ? getComputedStyle(container) : null;
@@ -134,7 +141,7 @@ export class ClipPlayer {
     this._cur = cur;
     this._start(cur).catch((e) => {
       console.warn(`[ClipPlayer] ${name} 재생 실패`, e);
-      this._settle(cur, 'error');
+      this._fail(cur);
     });
     return cur.promise;
   }
@@ -151,6 +158,11 @@ export class ClipPlayer {
     cur.timer = null;
     cur.resolve(result);
     return true;
+  }
+
+  /** 현재 play의 진짜 실패. 'error'로 정리하고, 비루프 조각이면 onEnded(진행 신호)도 한 번 호출한다. */
+  _fail(cur) {
+    if (this._settle(cur, 'error') && !cur.loop) this._fireEnded(cur.name);
   }
 
   async _start(cur) {
@@ -174,24 +186,30 @@ export class ClipPlayer {
     if (!this._isCurrent(cur)) return; // 그 사이 대체됨 — 이 영상은 새 play가 가져갔을 수 있으니 건드리지 않는다
     if (!ready) {
       console.warn(`[ClipPlayer] 로드 실패/시간 초과: ${cur.name}`);
-      this._settle(cur, 'error');
+      this._fail(cur);
       return;
     }
 
     incoming.currentTime = 0;
     if (!cur.loop) incoming.onended = () => this._onVideoEnded(cur);
 
-    if (!this._paused) {
+    // pause()가 진행 중인 play()를 끊으면 AbortError가 난다. 이는 실패가 아니므로,
+    // 일시정지 상태면 재생 없이 크로스페이드까지 진행하고(resume()이 재생+타이머를 맡는다),
+    // 이미 resume 되었다면 다시 play()를 시도한다.
+    for (let attempt = 0; !this._paused; attempt++) {
+      const pauseCount = this._pauseCount;
       try {
         await incoming.play();
+        if (!this._isCurrent(cur)) return;
+        break;
       } catch (e) {
         if (!this._isCurrent(cur)) return;
+        if (e && e.name === 'AbortError' && this._pauseCount !== pauseCount && attempt < 3) continue;
         console.warn(`[ClipPlayer] play() 거부: ${cur.name}`, e && e.name);
         incoming.pause();
-        this._settle(cur, 'error'); // 숨은 채로 두고, 다음 play()는 정상 동작한다
+        this._fail(cur); // 숨은 채로 두고, 다음 play()는 정상 동작한다
         return;
       }
-      if (!this._isCurrent(cur)) return;
     }
 
     // 크로스페이드
@@ -263,6 +281,7 @@ export class ClipPlayer {
 
   pause() {
     this._paused = true;
+    this._pauseCount++;
     for (const v of this.videos) v.pause();
     const cur = this._cur;
     if (cur && !cur.done) {

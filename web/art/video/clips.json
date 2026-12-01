@@ -1,0 +1,13 @@
+{
+  "width": 540,
+  "height": 960,
+  "clips": {
+    "room_idle":  { "src": "kkami_room_idle",  "start": 1.75, "end": 9.42, "cropX": 0.54, "loop": true },
+    "room_call":  { "src": "kkami_room_come",  "start": 1.5,  "end": 6.5,  "cropX": 0.48, "loop": false },
+    "room_ball":  { "src": "kkami_room_play",  "start": 0,    "end": 4.6,  "cropX": 0.54, "loop": false },
+    "room_churu": { "src": "kkami_room_play",  "start": 4.6,  "end": 9.8,  "cropX": 0.54, "loop": false },
+    "lap_idle":   { "src": "kkami_lap_react",  "start": 0.33, "end": 1.83, "cropX": 0.44,  "loop": true },
+    "lap_watch":  { "src": "kkami_lap_react",  "start": 2.0,  "end": 4.4,  "cropX": 0.44,  "loop": false },
+    "lap_bite":   { "src": "kkami_lap_react",  "start": 4.4,  "end": 8.0,  "cropX": 0.44,  "loop": false }
+  }
+}

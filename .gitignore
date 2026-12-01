@@ -32,3 +32,6 @@ Thumbs.db
 
 # Vercel local cache
 .vercel/
+
+# Unity: 원본 영상(압축본만 web/art/video에 커밋)
+Assets/Video/

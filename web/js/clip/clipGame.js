@@ -17,6 +17,8 @@ const dockRoom = $('dock-room');
 const dockLap = $('dock-lap');
 
 const PRELOAD = ['room_idle', 'room_call', 'room_ball', 'room_churu', 'lap_idle', 'lap_watch', 'lap_bite'];
+const FIRST_CLIPS = ['room_idle'];
+const START_TIMEOUT_MS = 6000;  // 첫 영상 준비를 이 시간 이상 기다리지 않는다
 const STROKE_WINDOW_MS = 150;   // 마지막으로 움직인 지 이 시간 안이어야 "쓰다듬는 중"
 const HEART_EVERY_MS = 350;
 const SPEECH_MS = 3000;
@@ -91,14 +93,13 @@ player.onEnded = () => sendEvent('clipEnded');
 async function startGame() {
   startBtn.disabled = true;
   startBtn.textContent = '불러오는 중...';
-  try {
-    // unlockAndLoad는 사용자 제스처 안에서 먼저 호출해야 AudioContext가 열린다
-    const audioReady = Snd.unlockAndLoad().catch((e) => console.warn('[clipGame] 오디오 준비 실패', e));
-    const videoReady = player.load().then(() => player.preload(PRELOAD)).catch((e) => console.warn('[clipGame] 영상 준비 실패', e));
-    await Promise.all([audioReady, videoReady]);
-  } catch (e) {
-    console.warn('[clipGame] 준비 중 오류', e);
-  }
+  // unlockAndLoad는 사용자 제스처 안에서 동기적으로 호출해야 AudioContext가 열린다.
+  // 오디오는 게임 시작을 막지 않는다 (느리거나 실패해도 경고만).
+  Snd.unlockAndLoad().catch((e) => console.warn('[clipGame] 오디오 준비 실패', e));
+  // 첫 영상만 제한 시간(START_TIMEOUT_MS) 안에서 기다리고, 나머지는 백그라운드로 계속 받는다.
+  const firstReady = player.load().then(() => player.preload(FIRST_CLIPS)).catch((e) => console.warn('[clipGame] 영상 준비 실패', e));
+  await Promise.race([firstReady, new Promise((resolve) => setTimeout(resolve, START_TIMEOUT_MS))]);
+  player.preload(PRELOAD.filter((n) => !FIRST_CLIPS.includes(n))).catch(() => {});
   startOverlay.classList.add('hidden');
   applyEffects(machine.handle('start'));
   const mySeq = playSeq;

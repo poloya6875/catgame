@@ -8,6 +8,8 @@ const $ = (id) => document.getElementById(id);
 const stage = $('stage');
 const startOverlay = $('start-overlay');
 const startBtn = $('start-btn');
+const startMsg = $('start-msg');
+const loadingLabel = $('loading-label');
 const speechEl = $('speech');
 const vfxLayer = $('vfx-layer');
 const photoEl = $('lap-photo');
@@ -18,7 +20,7 @@ const dockLap = $('dock-lap');
 
 const PRELOAD = ['room_idle', 'room_call', 'room_ball', 'room_churu', 'lap_idle', 'lap_watch', 'lap_bite'];
 const FIRST_CLIPS = ['room_idle'];
-const START_TIMEOUT_MS = 6000;  // 첫 영상 준비를 이 시간 이상 기다리지 않는다
+const START_TIMEOUT_MS = 3000;  // 첫 영상 준비를 이 시간 이상 기다리지 않는다
 const STROKE_WINDOW_MS = 150;   // 마지막으로 움직인 지 이 시간 안이어야 "쓰다듬는 중"
 const HEART_EVERY_MS = 350;
 const SPEECH_MS = 3000;
@@ -93,6 +95,8 @@ player.onEnded = () => sendEvent('clipEnded');
 async function startGame() {
   startBtn.disabled = true;
   startBtn.textContent = '불러오는 중...';
+  startMsg.textContent = '';
+  loadingLabel.classList.add('show');
   // unlockAndLoad는 사용자 제스처 안에서 동기적으로 호출해야 AudioContext가 열린다.
   // 오디오는 게임 시작을 막지 않는다 (느리거나 실패해도 경고만).
   Snd.unlockAndLoad().catch((e) => console.warn('[clipGame] 오디오 준비 실패', e));
@@ -106,8 +110,11 @@ async function startGame() {
   const first = lastPlay;
   if (first) {
     first.then((r) => {
+      if (r === 'looping' || playSeq !== mySeq) loadingLabel.classList.remove('show');
       // 자동재생이 거부됐고 그 뒤로 새 play가 없었다면 시작 화면으로 되돌린다
       if (r === 'error' && playSeq === mySeq) {
+        loadingLabel.classList.remove('show');
+        startMsg.textContent = '영상을 시작하지 못했어요. 다시 눌러 주세요 🐾';
         applyEffects(machine.handle('back'));
         startBtn.disabled = false;
         startBtn.textContent = '시작하기';
@@ -119,7 +126,7 @@ async function startGame() {
 startBtn.addEventListener('click', startGame);
 
 // ───────── 버튼 ─────────
-for (const btn of document.querySelectorAll('.dock button')) {
+for (const btn of document.querySelectorAll('.dock button, #putdown-pill')) {
   btn.addEventListener('click', () => {
     Snd.playSfx('ui_tap');
     sendEvent(btn.dataset.event);
@@ -206,6 +213,7 @@ function syncUi() {
     const room = st.startsWith('ROOM_');
     dockRoom.classList.toggle('show', room);
     dockLap.classList.toggle('show', lap);
+    document.body.classList.toggle('in-lap', lap);
     for (const b of dockRoom.querySelectorAll('button')) b.disabled = st !== 'ROOM_IDLE';
   }
   const bond = Math.round(machine.affection * 100);
@@ -243,8 +251,10 @@ document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
     player.pause();
     Snd.stopPurr();
+    try { Snd.ctx?.suspend()?.catch?.(() => {}); } catch (_) { /* 오디오 미준비 */ }
     stopLoop();
   } else {
+    try { Snd.ctx?.resume()?.catch?.(() => {}); } catch (_) { /* 오디오 미준비 */ }
     player.resume();
     startLoop();
   }

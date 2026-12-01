@@ -24,7 +24,7 @@ function lap() {
 
 test('exports STATES and TUNING', () => {
   assert.ok(STATES.includes('LAP_PETTING') && STATES.includes('LAP_ENTER') && STATES.includes('LAP_EXIT'));
-  assert.equal(TUNING.biteMaxSec, 3.5);
+  assert.equal(TUNING.biteMaxSec, 5.0);
   assert.equal(TUNING.watchDelaySec, 10);
 });
 
@@ -137,7 +137,7 @@ test('LAP_WATCH: stroking 4s (careRate 0.25) -> LAP_PETTING with fade 200 + lap_
   assert.ok(has(fx, { type: 'play', clip: 'lap_idle', loop: true }));
 });
 
-test('(f2) LAP_BITE: clipEnded or tick(3.6) returns to LAP_PETTING', () => {
+test('(f2) LAP_BITE: clipEnded returns to LAP_PETTING; tick fallback only after 5.0s', () => {
   const toBite = () => {
     const m = lap();
     m.tick(10.1, IDLE);
@@ -152,9 +152,11 @@ test('(f2) LAP_BITE: clipEnded or tick(3.6) returns to LAP_PETTING', () => {
   assert.ok(has(fx1, { type: 'play', clip: 'lap_idle', loop: true }));
 
   const m2 = toBite();
-  m2.tick(3.0, IDLE);
+  m2.tick(3.6, IDLE); // lap_bite 클립 길이(3.6s)에서는 아직 폴백이 클립을 끊지 않는다
   assert.equal(m2.state, 'LAP_BITE');
-  const fx2 = m2.tick(0.6, IDLE).effects;
+  m2.tick(1.0, IDLE);
+  assert.equal(m2.state, 'LAP_BITE'); // 4.6s
+  const fx2 = m2.tick(0.5, IDLE).effects; // 5.1s
   assert.equal(m2.state, 'LAP_PETTING');
   assert.ok(has(fx2, { type: 'play', clip: 'lap_idle', loop: true }));
   assert.ok(has(fx2, { type: 'fade', ms: 200 }));

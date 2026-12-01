@@ -8,12 +8,14 @@
 <title>까미 고양이 - 실사 영상판</title>
 <style>
   * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; -webkit-user-select: none; margin: 0; padding: 0; }
+  img, #stage { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
   html, body {
+    overscroll-behavior: none;
     width: 100%; height: 100vh; height: 100dvh; overflow: hidden;
     background: #f5ebdf; color: #4a3326;
     font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', sans-serif;
   }
-  body { display: flex; align-items: center; justify-content: center; }
+  body { display: flex; align-items: center; justify-content: center; touch-action: manipulation; }
   @media (min-width: 560px) { body { background: radial-gradient(circle at center, #3d2b22 0%, #160f0c 100%); } }
 
   /* 9:16 상자를 화면에 맞춰 가운데 정렬 */
@@ -42,7 +44,7 @@
   /* HUD */
   #hud {
     position: absolute; left: 0; right: 0; top: 0; z-index: 5; pointer-events: none;
-    display: flex; align-items: center; gap: 8px; padding: 8px 10px;
+    display: flex; align-items: center; gap: 8px; padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
     background: linear-gradient(180deg, rgba(34,22,16,0.55), rgba(34,22,16,0));
   }
   #hud .name { font-weight: 800; font-size: 15px; color: #fff6e8; text-shadow: 0 1px 3px rgba(0,0,0,0.5); white-space: nowrap; }
@@ -52,6 +54,13 @@
     pointer-events: auto; width: 44px; height: 44px; border: none; border-radius: 22px; font-size: 20px;
     background: rgba(255,246,232,0.85); color: #4a3326; cursor: pointer;
   }
+
+  /* 무릎 '내려놓기' 알약: 오버레이 레이아웃에서만 HUD에 나타난다 (발 영역을 가리지 않도록 화면 아래가 아닌 위쪽) */
+  #putdown-pill {
+    display: none; pointer-events: auto; flex: none; white-space: nowrap; min-height: 44px; padding: 0 14px; border: none; border-radius: 22px; cursor: pointer;
+    font: inherit; font-size: 13px; font-weight: 800; color: #4a3326; background: rgba(255,240,222,0.92); box-shadow: 0 2px 0 rgba(212,168,120,0.9);
+  }
+  #putdown-pill:active { transform: translateY(1px); }
 
   /* 말풍선 */
   #speech {
@@ -77,6 +86,13 @@
     font: inherit; font-size: 16px; font-weight: 800; color: #fff; background: #c9794b; box-shadow: 0 4px 0 #9a5733;
   }
   .btn:disabled { opacity: 0.6; }
+  #start-msg { min-height: 1.4em; font-size: 14px; font-weight: 700; color: #b0432e; }
+  #start-msg:empty { visibility: hidden; }
+  #loading-label {
+    position: absolute; left: 50%; top: 50%; z-index: 8; transform: translate(-50%, -50%); padding: 6px 14px; border-radius: 14px;
+    font-size: 13px; font-weight: 700; color: #fff6e8; background: rgba(34,22,16,0.55); pointer-events: none; display: none;
+  }
+  #loading-label.show { display: block; }
 
   /* 도크 (거실/무릎): 기본은 화면 아래 빈 공간, 낮은 화면에서는 영상 하단에 겹침 */
   .dock { display: none; gap: 8px; padding: 10px; justify-content: center; background: #f5ebdf; pointer-events: none; } /* 여백은 터치를 스테이지로 통과 (낮은 화면에서 도크가 영상 위에 겹침) */
@@ -88,6 +104,8 @@
   .dock button:disabled { opacity: 0.45; box-shadow: none; }
   .dock button:active:not(:disabled) { transform: translateY(2px); }
   @media (min-aspect-ratio: 10 / 21) {
+    #dock-lap { display: none !important; }
+    body.in-lap #putdown-pill { display: block; }
     .dock { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; background: linear-gradient(0deg, rgba(34,22,16,0.55), rgba(34,22,16,0)); padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); }
     .dock button { background: rgba(255,240,222,0.92); }
     #speech { bottom: 84px; }
@@ -103,8 +121,10 @@
     <div id="hud">
       <span class="name">까미</span>
       <div id="bond" title="유대감"><div id="bond-fill"></div></div>
+      <button id="putdown-pill" type="button" data-event="putDown" aria-label="거실로 내려놓기">🔽 거실로</button>
       <button id="sound-btn" type="button" aria-label="소리 켜기/끄기">🔊</button>
     </div>
+    <div id="loading-label" role="status">불러오는 중...</div>
     <div id="speech" role="status"></div>
     <div id="start-overlay">
       <div class="card">
@@ -112,6 +132,7 @@
         <h1>까미</h1>
         <p>실사 영상으로 만나는 스핑크스 고양이</p>
       </div>
+      <p id="start-msg" role="alert"></p>
       <button id="start-btn" class="btn" type="button">시작하기</button>
     </div>
   </div>

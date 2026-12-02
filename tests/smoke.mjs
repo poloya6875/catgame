@@ -509,7 +509,7 @@ async function sessionC(browser, base, ctx) {
   return s;
 }
 
-// 오버레이 레이아웃 공통 검사: paw 구간에 버튼이 없고(hit-test), 실제 터치로 y=0.84/0.9/0.95를 문지르면 annoy가 되며,
+// 오버레이 레이아웃 공통 검사: paw 구간에 버튼이 없고(hit-test), 실제 터치로 y=0.87/0.9/0.95를 문지르면 annoy가 되며,
 // HUD 알약 탭이 ROOM_IDLE로 내려놓는다. 호출 시점의 상태는 LAP_PETTING이어야 한다.
 async function lapPawAndPill(page, s, { label, xs }) {
   const hitAt = (f, xf = 0.5) => page.evaluate((fr, x) => {
@@ -529,8 +529,8 @@ async function lapPawAndPill(page, s, { label, xs }) {
   s.check(`${label}: HUD "내려놓기" 알약이 보이고 44px 이상, 소리 버튼 왼쪽, 머리 영역(22%) 안에 있다`, ui.pillVisible && ui.pill[0] >= 44 && ui.pill[1] >= 44 && ui.sound && ui.pillBottomRel < 0.22, JSON.stringify(ui));
   s.check(`${label}: 하단 무릎 도크는 숨겨진다`, ui.dockLap === 'none', ui.dockLap);
 
-  // 실제 터치: y=0.84 / 0.9 / 0.95. annoy 사진, 호감도 증가 없음, 계속 문지르면 LAP_BITE
-  for (const [yf, xf, amp, untilBite] of [[0.84, 0.5, 0.15, true], [0.9, 0.5, 0.15, false], [0.95, 0.5, 0.15, false], [0.95, 0.005, 0, false]]) {
+  // 실제 터치: y=0.87 / 0.9 / 0.95. annoy 사진, 호감도 증가 없음, 계속 문지르면 LAP_BITE
+  for (const [yf, xf, amp, untilBite] of [[0.87, 0.5, 0.15, true], [0.9, 0.5, 0.15, false], [0.95, 0.5, 0.15, false], [0.95, 0.005, 0, false]]) {
     await waitState(page, 'LAP_PETTING', 8000);
     await waitFor(async () => !(await page.evaluate(() => document.getElementById('lap-photo').classList.contains('show'))), 3000);
     await sleep(200);
@@ -546,7 +546,7 @@ async function lapPawAndPill(page, s, { label, xs }) {
     const ev = touchStroke(page, yf, untilBite ? 9000 : 1300, { xFrac: xf, amp, stopWhen: untilBite ? async () => (await stateName(page)) === 'LAP_BITE' : undefined });
     await waitFor(() => page.evaluate(() => window.__annoySeen), 1500, 30);
     const sm = await page.evaluate(() => ({ s: window.__clipDebug.getState(), photo: window.__annoySeen, maxMoveGapMs: Math.round(window.__maxGap) }));
-    if (yf === 0.9 || yf === 0.84) await shot(s, page, `paw_${String(yf).replace('.', '')}_annoy`);
+    if (yf === 0.9 || yf === 0.87) await shot(s, page, `paw_${String(yf).replace('.', '')}_annoy`);
     s.check(`(5) ${label} 실제 터치 y=${yf}(x=${xf}): annoy 사진이 뜨고 아직 LAP_PETTING`, sm.photo && sm.s.state === 'LAP_PETTING', JSON.stringify(sm));
     s.check(`(5) ${label} 실제 터치 y=${yf}: affection이 오르지 않는다`, sm.s.affection <= v0 + 1e-6, `${v0.toFixed(3)} -> ${sm.s.affection.toFixed(3)}`);
     if (untilBite) {

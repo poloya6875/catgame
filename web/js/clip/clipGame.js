@@ -145,9 +145,10 @@ let forced = null; // 디버그용 강제 입력 { zone }
 const inLap = () => machine.state.startsWith('LAP_');
 
 function zoneFromY(rel) {
-  if (rel < 0.22) return 'head';
-  if (rel < 0.38) return 'chin';
-  if (rel < 0.80) return 'belly';
+  // 새 lap 기준 영상(2026-12-02): 머리 y≈0.10~0.33, 앞발 0.43~0.53, 배 0.50~0.85, 뒷발 0.86~0.94
+  if (rel < 0.28) return 'head';
+  if (rel < 0.40) return 'chin';
+  if (rel < 0.84) return 'belly';
   return 'paw';
 }
 

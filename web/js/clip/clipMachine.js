@@ -12,7 +12,7 @@ export const TUNING = {
   annoyRate: 0.5,         // 발 쓰다듬기 1초당 짜증 증가 (1이 되면 문다)
   biteAffectionLoss: 0.1, // 물릴 때 호감도 감소
   minAffection: 0,
-  biteMaxSec: 5.0,        // 폴백: lap_bite 클립(3.6s)+로드/크로스페이드보다 길게. clipEnded가 오지 않을 때만 이 시간 뒤 물기 종료
+  biteMaxSec: 7.5,        // 폴백: lap_bite 클립(6.0s)+로드/크로스페이드보다 길게. clipEnded가 오지 않을 때만 이 시간 뒤 물기 종료
 };
 
 // 골골송 세기 변화율(초당): 쓰다듬는 동안 상승, 멈추면 감소.

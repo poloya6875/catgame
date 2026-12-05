@@ -214,35 +214,59 @@ async function sessionA(browser, base, ctx) {
   s.check('churu 끝나면 ROOM_IDLE 복귀', rci.ok, `${rci.ms}ms`);
 
   // (b) call -> LAP_PETTING
+  await page.evaluate(() => {
+    window.__fxSeen = { launch: false, land: false };
+    new MutationObserver(() => {
+      if (document.body.classList.contains('fx-launch')) window.__fxSeen.launch = true;
+      if (document.body.classList.contains('fx-land')) window.__fxSeen.land = true;
+    }).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  });
   await clickDock(page, 'call');
   const rcall = await waitState(page, 'ROOM_CALL', 2000);
   s.check('call 클릭 -> ROOM_CALL', rcall.ok);
   await sleep(2000);
   await shot(s, page, '4_call');
-  const rl = await waitState(page, 'LAP_PETTING', 20000);
-  s.check('(b) call -> 20초 안에 LAP_PETTING', rl.ok, `${rl.ms}ms`);
+  const rl = await waitState(page, 'LAP_PETTING', 30000);
+  s.check('(b) call -> 30초 안에 LAP_PETTING', rl.ok, `${rl.ms}ms`);
+  const fxSeen = await page.evaluate(() => window.__fxSeen);
+  s.check('(b) 점프 효과: fx-launch와 fx-land 클래스가 붙었다 떨어진다', fxSeen.launch && fxSeen.land, JSON.stringify(fxSeen));
   await sleep(800);
   await shot(s, page, '5_lap_petting');
 
   // (c) 디버그 stroke belly 3초 -> affection 증가
   const a0 = (await getState(page)).affection;
   let heartsSeen = 0;
-  const strokeP = page.evaluate(() => window.__clipDebug.stroke('belly', 3));
+  const strokeP = page.evaluate(() => window.__clipDebug.stroke('chin', 3));
   await sleep(1600);
   heartsSeen = await page.evaluate(() => document.querySelectorAll('.heart').length);
   await shot(s, page, '6_hearts');
   await strokeP;
   const a1 = (await getState(page)).affection;
-  s.check('(c) stroke(belly,3) 후 affection 증가', a1 > a0 + 0.05, `${a0.toFixed(3)} -> ${a1.toFixed(3)}`);
+  s.check('(c) stroke(chin,3) 후 affection 증가', a1 > a0 + 0.05, `${a0.toFixed(3)} -> ${a1.toFixed(3)}`);
   s.check('(c) 쓰다듬는 동안 하트가 뜬다', heartsSeen > 0, `hearts=${heartsSeen}`);
   s.check('(c) 쓰다듬은 뒤에도 LAP_PETTING', (await stateName(page)) === 'LAP_PETTING');
 
   // 기준값: 같은 3초를 실제 터치 경로로 (360x640 세션과 비교)
+  let ringHand = null;
   const b0 = (await getState(page)).affection;
-  await touchStroke(page, 0.6, 3000);
+  await touchStroke(page, 0.34, 3000, { onMid: async () => { ringHand = await page.evaluate(() => ({ ring: document.getElementById('ring').classList.contains('show'), hand: document.getElementById('hand').classList.contains('show') })); } });
   const b1 = (await getState(page)).affection;
   ctx.refDelta = b1 - b0;
-  s.check('실제 터치로 belly(0.6) 쓰다듬기 -> affection 증가', b1 > b0 + 0.03, `${b0.toFixed(3)} -> ${b1.toFixed(3)} (delta ${ctx.refDelta.toFixed(3)})`);
+  s.check('실제 터치로 chin(0.34) 쓰다듬기 -> affection 증가', b1 > b0 + 0.03, `${b0.toFixed(3)} -> ${b1.toFixed(3)} (delta ${ctx.refDelta.toFixed(3)})`);
+
+  s.check('쓰다듬는 동안 손가락 링과 손 커서가 보인다', ringHand && ringHand.ring && ringHand.hand, JSON.stringify(ringHand));
+  const fontOk = await waitFor(() => page.evaluate(() => document.fonts.check('22px Jua')), 4000);
+  s.check('Jua 글꼴이 로드된다', fontOk.ok);
+
+  // 경고 -> 용서: 배를 4.4초 문지르면 경고, 손을 떼면 용서(BP +2)
+  const bp0 = (await getState(page)).bp;
+  const bellyP = page.evaluate(() => window.__clipDebug.stroke('belly', 4.4));
+  const warnSeen = await waitState(page, 'LAP_WARN', 6000);
+  await bellyP;
+  const forgiven = await waitState(page, 'LAP_PETTING', 3000);
+  const bp1 = (await getState(page)).bp;
+  s.check('경고 -> 용서: 배를 문지르면 LAP_WARN', warnSeen.ok, `${warnSeen.ms}ms`);
+  s.check('경고 뒤 손을 떼면 용서되어 LAP_PETTING, BP +2 이상', forgiven.ok && bp1 - bp0 >= 2, `bp ${bp0} -> ${bp1}`);
 
   // (d) 쓰다듬지 않고 기다리기: LAP_WATCH -> LAP_BITE -> LAP_PETTING
   const tNoStroke = Date.now();
@@ -260,16 +284,19 @@ async function sessionA(browser, base, ctx) {
   const rback = await waitState(page, 'LAP_PETTING', 8000);
   s.check('(d) 물기 끝나면 LAP_PETTING 복귀', rback.ok, `${rback.ms}ms`);
 
-  // 발 쓰다듬기 -> annoy 사진 (스크린샷), 호감도 증가 없음
+  // 발 쓰다듬기 -> 경고(LAP_WARN)와 까칠한 큰 자막(스크린샷), 호감도 증가 없음
   await sleep(300);
   const p0 = (await getState(page)).affection;
   const pawP = page.evaluate(() => window.__clipDebug.stroke('paw', 1.0));
-  await sleep(600);
-  const photoShown = await page.evaluate(() => document.getElementById('lap-photo').classList.contains('show'));
-  await shot(s, page, '9_annoy');
+  await sleep(900);
+  const warnInfo = await page.evaluate(() => {
+    const e = document.getElementById('speech');
+    return { state: window.__clipDebug.getState().state, shown: e.classList.contains('show'), mood: e.dataset.mood, size: parseFloat(getComputedStyle(e).fontSize) };
+  });
+  await shot(s, page, '9_warn');
   await pawP;
   const p1 = (await getState(page)).affection;
-  s.check('발 쓰다듬기 -> annoy 사진 표시', photoShown);
+  s.check('발 쓰다듬기 -> LAP_WARN과 까칠 자막(22px 이상)', warnInfo.state === 'LAP_WARN' && warnInfo.shown && warnInfo.mood === 'grumpy' && warnInfo.size >= 22, JSON.stringify(warnInfo));
   s.check('발 쓰다듬기로는 호감도가 오르지 않는다', p1 <= p0 + 1e-6, `${p0.toFixed(3)} -> ${p1.toFixed(3)}`);
 
   // (e) putDown -> ROOM_IDLE
@@ -280,12 +307,22 @@ async function sessionA(browser, base, ctx) {
     await waitState(page, 'LAP_PETTING', 6000);
     await page.tap('#dock-lap [data-event=putDown]');
   }
-  const rp = await waitState(page, 'ROOM_IDLE', 5000);
-  s.check('(e) putDown -> ROOM_IDLE', rp.ok);
+  const rp = await waitState(page, 'ROOM_IDLE', 9000);
+  s.check('(e) putDown -> LAP_EXIT -> ROOM_IDLE', rp.ok);
   await sleep(1300);
   await shot(s, page, '10_putdown');
   const dockOk = await page.evaluate(() => document.getElementById('dock-room').classList.contains('show') && !document.getElementById('dock-lap').classList.contains('show'));
   s.check('(e) 내려놓은 뒤 거실 도크 표시', dockOk);
+
+  // 저장: BP가 localStorage에 쓰이고 새로고침 뒤에도 유지된다
+  await page.evaluate(() => window.__clipDebug.flushSave());
+  const savedBp = await page.evaluate(() => JSON.parse(localStorage.getItem('kkami.save')).cats.kkami.bp);
+  const liveBp = (await getState(page)).bp;
+  s.check('BP가 localStorage(kkami.save)에 저장된다', savedBp === liveBp && liveBp >= 3, `saved ${savedBp} live ${liveBp}`);
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => !!window.__clipDebug, { timeout: 10000 });
+  const reloaded = await getState(page);
+  s.check('새로고침 뒤에도 BP와 레벨이 유지된다', reloaded.bp === liveBp && reloaded.level >= 1, JSON.stringify(reloaded));
 
   s.check('(f) 전 과정 pageerror/console error 0건', errs.errors.length === 0, errs.errors.join(' | '));
   s.note(`console warnings: ${errs.warns.length}${errs.warns.length ? ' -> ' + errs.warns.slice(0, 3).join(' | ') : ''}`);
@@ -376,8 +413,8 @@ async function sessionB(browser, base) {
     await sleep(100);
   }
   s.check('(3) 연타(call 시작) 중 상태는 항상 STATES 안', [...seen2].every((x) => STATES.includes(x)), [...seen2].join(','));
-  const settle2 = await waitState(page, 'LAP_PETTING', 20000);
-  s.check('(3) 연타(call 시작) 후 20초 안에 LAP_PETTING', settle2.ok, `${settle2.ms}ms`);
+  const settle2 = await waitState(page, 'LAP_PETTING', 30000);
+  s.check('(3) 연타(call 시작) 후 30초 안에 LAP_PETTING', settle2.ok, `${settle2.ms}ms`);
   // 무릎에서의 visibilitychange + 이후 게임 진행(쓰다듬기)
   const vis2 = await visibilityCycle(page);
   s.check('(4) LAP_PETTING 중 hidden->visible 후 상태 유효', STATES.includes(vis2.state), vis2.state);
@@ -390,7 +427,7 @@ async function sessionB(browser, base) {
   // (3b) 머신에 직접 send: 잘못된 상태의 이벤트는 머신이 무시해야 한다 (DOM disabled 가드와 무관)
   const send = (ev) => page.evaluate((e) => { window.__clipDebug.send(e); return window.__clipDebug.getState().state; }, ev);
   await page.tap('#dock-lap [data-event=putDown]');
-  await waitState(page, 'ROOM_IDLE', 5000);
+  await waitState(page, 'ROOM_IDLE', 9000);
   await sleep(300);
   s.check('(3b) ROOM_IDLE에서 send(ball) -> ROOM_BALL', (await send('ball')) === 'ROOM_BALL');
   const ignored = [];
@@ -401,12 +438,13 @@ async function sessionB(browser, base) {
   s.check('(3b) ROOM_IDLE에서 send(putDown)은 무시', (await send('putDown')) === 'ROOM_IDLE');
   s.check('(3b) ROOM_IDLE에서 send(clipEnded)는 무시', (await send('clipEnded')) === 'ROOM_IDLE');
   s.check('(3b) send(call) -> ROOM_CALL, 그 중 send(ball)/send(churu)는 무시', (await send('call')) === 'ROOM_CALL' && (await send('ball')) === 'ROOM_CALL' && (await send('churu')) === 'ROOM_CALL');
-  const lapAgain = await waitState(page, 'LAP_PETTING', 20000);
+  const lapAgain = await waitState(page, 'LAP_PETTING', 30000);
   s.check('(3b) call 클립 끝 -> LAP_PETTING', lapAgain.ok, `${lapAgain.ms}ms`);
   const lapIgn = [];
   for (const ev of ['ball', 'call', 'churu', 'start']) lapIgn.push(await send(ev));
   s.check('(3b) LAP_PETTING 중 ball/call/churu/start는 무시된다', lapIgn.every((x) => x === 'LAP_PETTING'), lapIgn.join(','));
-  s.check('(3b) send(putDown) -> ROOM_IDLE', (await send('putDown')) === 'ROOM_IDLE');
+  s.check('(3b) send(putDown) -> LAP_EXIT (내려가는 영상)', (await send('putDown')) === 'LAP_EXIT');
+  s.check('(3b) lap_exit가 끝나면 ROOM_IDLE', (await waitState(page, 'ROOM_IDLE', 9000)).ok);
 
   // (3c) 클립 끝 경계를 넘겨 send를 계속 연타 (100ms 간격, 6~12초; ball 클립은 약 4.6초)
   await sleep(300);
@@ -477,7 +515,7 @@ async function sessionC(browser, base, ctx) {
   const roomBtn = await page.evaluate(() => [...document.querySelectorAll('#dock-room button')].map((b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }));
   s.check('360x640: 거실 도크 버튼이 모두 44px 이상', roomBtn.every(([w, h]) => w >= 44 && h >= 44), JSON.stringify(roomBtn));
   await page.tap('[data-event=call]'); // 실제 터치로 도크 버튼이 동작하는지
-  const rl = await waitState(page, 'LAP_PETTING', 20000);
+  const rl = await waitState(page, 'LAP_PETTING', 30000);
   s.check('360x640: call -> LAP_PETTING', rl.ok, `${rl.ms}ms`);
   await sleep(700);
   await shot(s, page, '2_lap');
@@ -485,13 +523,13 @@ async function sessionC(browser, base, ctx) {
   // belly(0.6)
   const a0 = (await getState(page)).affection;
   let hearts = 0;
-  await touchStroke(page, 0.6, 3000, { onMid: async () => { hearts = await page.evaluate(() => document.querySelectorAll('.heart').length); await shot(s, page, '3_belly_hearts'); } });
+  await touchStroke(page, 0.34, 3000, { onMid: async () => { hearts = await page.evaluate(() => document.querySelectorAll('.heart').length); await shot(s, page, '3_belly_hearts'); } });
   const a1 = (await getState(page)).affection;
   const dBelly = a1 - a0;
-  s.check('(5) 360x640 belly(0.6) 터치 -> affection 증가', dBelly > 0.03, `${a0.toFixed(3)} -> ${a1.toFixed(3)} (delta ${dBelly.toFixed(3)})`);
-  s.check('(5) belly 터치로 하트가 뜬다', hearts > 0, `hearts=${hearts}`);
+  s.check('(5) 360x640 chin(0.34) 터치 -> affection 증가', dBelly > 0.03, `${a0.toFixed(3)} -> ${a1.toFixed(3)} (delta ${dBelly.toFixed(3)})`);
+  s.check('(5) chin 터치로 하트가 뜬다', hearts > 0, `hearts=${hearts}`);
   ctx.cDelta = dBelly;
-  s.check('(5) belly 터치 중 상태 LAP_PETTING', (await stateName(page)) === 'LAP_PETTING');
+  s.check('(5) chin 터치 중 상태 LAP_PETTING', (await stateName(page)) === 'LAP_PETTING');
 
   // head(0.1)
   const h0 = (await getState(page)).affection;
@@ -509,7 +547,7 @@ async function sessionC(browser, base, ctx) {
   return s;
 }
 
-// 오버레이 레이아웃 공통 검사: paw 구간에 버튼이 없고(hit-test), 실제 터치로 y=0.87/0.9/0.95를 문지르면 annoy가 되며,
+// 오버레이 레이아웃 공통 검사: paw 구간에 버튼이 없고(hit-test), 실제 터치로 y=0.87/0.9/0.95를 문지르면 경고가 되며,
 // HUD 알약 탭이 ROOM_IDLE로 내려놓는다. 호출 시점의 상태는 LAP_PETTING이어야 한다.
 async function lapPawAndPill(page, s, { label, xs }) {
   const hitAt = (f, xf = 0.5) => page.evaluate((fr, x) => {
@@ -529,25 +567,16 @@ async function lapPawAndPill(page, s, { label, xs }) {
   s.check(`${label}: HUD "내려놓기" 알약이 보이고 44px 이상, 소리 버튼 왼쪽, 머리 영역(22%) 안에 있다`, ui.pillVisible && ui.pill[0] >= 44 && ui.pill[1] >= 44 && ui.sound && ui.pillBottomRel < 0.22, JSON.stringify(ui));
   s.check(`${label}: 하단 무릎 도크는 숨겨진다`, ui.dockLap === 'none', ui.dockLap);
 
-  // 실제 터치: y=0.87 / 0.9 / 0.95. annoy 사진, 호감도 증가 없음, 계속 문지르면 LAP_BITE
+  // 실제 터치: y=0.87 / 0.9 / 0.95. 경고(LAP_WARN)로 들어가고 호감도는 오르지 않으며, 계속 문지르면 LAP_BITE
   for (const [yf, xf, amp, untilBite] of [[0.87, 0.5, 0.15, true], [0.9, 0.5, 0.15, false], [0.95, 0.5, 0.15, false], [0.95, 0.005, 0, false]]) {
     await waitState(page, 'LAP_PETTING', 8000);
-    await waitFor(async () => !(await page.evaluate(() => document.getElementById('lap-photo').classList.contains('show'))), 3000);
     await sleep(200);
     const v0 = (await getState(page)).affection;
-    // 부하로 입력이 잠깐 끊겨 사진이 깜빡일 수 있으므로, 스트로크 동안 사진이 '한 번이라도' 떴는지를 관찰자로 기록한다.
-    await page.evaluate(() => {
-      const el = document.getElementById('lap-photo'); window.__annoySeen = el.classList.contains('show'); window.__moves = []; window.__maxGap = 0; window.__lastMove = 0;
-      if (window.__annoyObs) window.__annoyObs.disconnect();
-      window.__annoyObs = new MutationObserver(() => { if (el.classList.contains('show')) window.__annoySeen = true; });
-      window.__annoyObs.observe(el, { attributes: true, attributeFilter: ['class'] });
-      if (!window.__gapL) { window.__gapL = true; document.getElementById('stage').addEventListener('pointermove', () => { const n = performance.now(); if (window.__lastMove) window.__maxGap = Math.max(window.__maxGap, n - window.__lastMove); window.__lastMove = n; }); }
-    });
     const ev = touchStroke(page, yf, untilBite ? 9000 : 1300, { xFrac: xf, amp, stopWhen: untilBite ? async () => (await stateName(page)) === 'LAP_BITE' : undefined });
-    await waitFor(() => page.evaluate(() => window.__annoySeen), 1500, 30);
-    const sm = await page.evaluate(() => ({ s: window.__clipDebug.getState(), photo: window.__annoySeen, maxMoveGapMs: Math.round(window.__maxGap) }));
-    if (yf === 0.9 || yf === 0.87) await shot(s, page, `paw_${String(yf).replace('.', '')}_annoy`);
-    s.check(`(5) ${label} 실제 터치 y=${yf}(x=${xf}): annoy 사진이 뜨고 아직 LAP_PETTING`, sm.photo && sm.s.state === 'LAP_PETTING', JSON.stringify(sm));
+    const warned = await waitFor(async () => ['LAP_WARN', 'LAP_BITE'].includes(await stateName(page)), 1500, 30);
+    const sm = await page.evaluate(() => ({ s: window.__clipDebug.getState(), mood: document.getElementById('speech').dataset.mood }));
+    if (yf === 0.9 || yf === 0.87) await shot(s, page, `paw_${String(yf).replace('.', '')}_warn`);
+    s.check(`(5) ${label} 실제 터치 y=${yf}(x=${xf}): 경고(LAP_WARN)로 들어간다`, warned.ok, JSON.stringify(sm));
     s.check(`(5) ${label} 실제 터치 y=${yf}: affection이 오르지 않는다`, sm.s.affection <= v0 + 1e-6, `${v0.toFixed(3)} -> ${sm.s.affection.toFixed(3)}`);
     if (untilBite) {
       const bite = await waitState(page, 'LAP_BITE', 9000);
@@ -558,10 +587,10 @@ async function lapPawAndPill(page, s, { label, xs }) {
     s.check(`(5) ${label} y=${yf} 터치가 내려놓기로 처리되지 않았다 (상태가 ROOM_*이 아님)`, (await stateName(page)).startsWith('LAP_'), await stateName(page));
   }
   await waitState(page, 'LAP_PETTING', 8000);
-  await waitFor(async () => !(await page.evaluate(() => document.getElementById('lap-photo').classList.contains('show'))), 3000);
+  await sleep(300);
   await shot(s, page, 'lap_with_pill');
   await page.tap('#putdown-pill');
-  const down = await waitState(page, 'ROOM_IDLE', 5000);
+  const down = await waitState(page, 'ROOM_IDLE', 9000);
   s.check(`(5) ${label}: HUD 알약 탭 -> ROOM_IDLE`, down.ok, await stateName(page));
   const readAfter = () => page.evaluate(() => ({ pill: getComputedStyle(document.getElementById('putdown-pill')).display, room: document.getElementById('dock-room').classList.contains('show') }));
   await waitFor(async () => { const r = await readAfter(); return r.pill === 'none' && r.room; }, 2000); // UI는 다음 프레임에 갱신된다
@@ -580,17 +609,17 @@ async function sessionE(browser, base) {
   await sleep(1000);
   await shot(s, page, '1_room_idle');
   await page.tap('[data-event=call]');
-  const rl = await waitState(page, 'LAP_PETTING', 20000);
+  const rl = await waitState(page, 'LAP_PETTING', 30000);
   s.check('412x800: call -> LAP_PETTING', rl.ok, `${rl.ms}ms`);
   await sleep(700);
   await shot(s, page, '2_lap');
 
   const a0 = (await getState(page)).affection;
   let hearts = 0;
-  await touchStroke(page, 0.6, 3000, { onMid: async () => { hearts = await page.evaluate(() => document.querySelectorAll('.heart').length); await shot(s, page, '3_belly_hearts'); } });
+  await touchStroke(page, 0.34, 3000, { onMid: async () => { hearts = await page.evaluate(() => document.querySelectorAll('.heart').length); await shot(s, page, '3_belly_hearts'); } });
   const a1 = (await getState(page)).affection;
-  s.check('(5) 412x800 belly(0.6) 터치 -> affection 증가', a1 > a0 + 0.03, `${a0.toFixed(3)} -> ${a1.toFixed(3)}`);
-  s.check('(5) 412x800 belly 터치로 하트가 뜬다', hearts > 0, `hearts=${hearts}`);
+  s.check('(5) 412x800 chin(0.34) 터치 -> affection 증가', a1 > a0 + 0.03, `${a0.toFixed(3)} -> ${a1.toFixed(3)}`);
+  s.check('(5) 412x800 chin 터치로 하트가 뜬다', hearts > 0, `hearts=${hearts}`);
   // 머리 영역: 알약 아래/옆을 문질러도 동작 (알약은 우측 상단, 문지르는 x는 중앙)
   const h0 = (await getState(page)).affection;
   await touchStroke(page, 0.1, 2500);
@@ -601,7 +630,7 @@ async function sessionE(browser, base) {
   await touchStroke(page, 0.09, 2000, { xFrac: 0.25, amp: 0.05 });
   const h3 = (await getState(page)).affection;
   s.check('(5) 412x800 head 왼쪽 영역(x=0.25) 터치도 affection 증가', h3 > h2 + 0.015, `${h2.toFixed(3)} -> ${h3.toFixed(3)}`);
-  s.check('(5) 412x800 head/belly 터치 중 상태 LAP_PETTING', (await stateName(page)) === 'LAP_PETTING');
+  s.check('(5) 412x800 head/chin 터치 중 상태 LAP_PETTING', (await stateName(page)) === 'LAP_PETTING');
 
   await lapPawAndPill(page, s, { label: '412x800', xs: [0.5, 0.005, 0.995] });
   s.check('(5) 412x800 세션 전체 pageerror/console error 0건', errs.errors.length === 0, errs.errors.join(' | '));
@@ -642,6 +671,22 @@ async function sessionD(browser, base) {
   return s;
 }
 
+// ───────── 세션 F: localStorage가 막힌 환경 ─────────
+async function sessionF(browser, base) {
+  const s = makeSession('F-no-storage');
+  const init = `Object.defineProperty(window, 'localStorage', { configurable: true, get() { throw new DOMException('denied', 'SecurityError'); } });`;
+  const { page, errs } = await openGame(browser, base, { width: 412, height: 915, init });
+  await page.tap('#start-btn');
+  const r1 = await waitState(page, 'ROOM_IDLE', 15000);
+  s.check('저장소가 막혀도 시작 -> ROOM_IDLE', r1.ok, `${r1.ms}ms`);
+  await page.evaluate(() => window.__clipDebug.send('call'));
+  const lap = await waitState(page, 'LAP_PETTING', 30000);
+  s.check('저장소가 막혀도 부르기 -> LAP_PETTING', lap.ok, `${lap.ms}ms`);
+  s.check('저장소가 막혀도 pageerror/console error 0건', errs.errors.length === 0, errs.errors.join(' | '));
+  await page.close();
+  return s;
+}
+
 // ───────── 실행 ─────────
 async function main() {
   const t0 = Date.now();
@@ -656,13 +701,14 @@ async function main() {
   const sessions = [];
   try {
     // 세션 A는 기준값(refDelta)을 만든다. C는 A의 기준값 없이도 증가 여부는 검사하고, 비교는 A가 끝난 뒤에 한다.
-    const only = (process.env.SESSIONS || 'ABCDE').toUpperCase(); // 디버그용: SESSIONS=C 처럼 일부만 실행
+    const only = (process.env.SESSIONS || 'ABCDEF').toUpperCase(); // 디버그용: SESSIONS=C 처럼 일부만 실행
     const runners = [
       ['A', async () => sessionA(await launch(), base, ctx)],
       ['B', async () => sessionB(await launch(), base)],
       // E는 C가 끝난 뒤 이어서 돌린다: 터치 세션 둘을 동시에 돌리면 헤드리스 부하로 입력이 끊겨 검사가 불안정해진다.
       ['C', async () => { if (only.includes('C')) await sessionC(await launch(), base, ctx); if (only.includes('E')) await sessionE(await launch(), base); }],
       ['D', async () => sessionD(await launch(), base)],
+      ['F', async () => sessionF(await launch(), base)],
     ];
     const results = await Promise.all(runners.filter(([n]) => only.includes(n) || (n === 'C' && only.includes('E'))).map(([name, fn]) => fn().catch((e) => {
       const s = makeSession(name + '-crash');
@@ -672,10 +718,10 @@ async function main() {
     // 세션 A(412x915)와 C(360x640)는 병렬이라 비교는 둘 다 끝난 뒤에 한다. 값이 없으면 명시적 FAIL.
     const x = makeSession('X-cross');
     if (ctx.refDelta == null || ctx.cDelta == null) {
-      x.check('(5) belly 증가량 비교: 412x915 vs 360x640', false, `비교할 값이 없다 (ref=${ctx.refDelta}, c=${ctx.cDelta})`);
+      x.check('(5) chin 증가량 비교: 412x915 vs 360x640', false, `비교할 값이 없다 (ref=${ctx.refDelta}, c=${ctx.cDelta})`);
     } else {
       const ratio = ctx.cDelta / ctx.refDelta;
-      x.check('(5) belly 증가량 비교: 360x640이 412x915와 비슷 (0.4~2.5배)', ratio > 0.4 && ratio < 2.5, `ref ${ctx.refDelta.toFixed(3)} vs ${ctx.cDelta.toFixed(3)} (x${ratio.toFixed(2)})`);
+      x.check('(5) chin 증가량 비교: 360x640이 412x915와 비슷 (0.4~2.5배)', ratio > 0.4 && ratio < 2.5, `ref ${ctx.refDelta.toFixed(3)} vs ${ctx.cDelta.toFixed(3)} (x${ratio.toFixed(2)})`);
     }
   } finally {
     for (const b of browsers) await b.close().catch(() => {});

@@ -1,0 +1,18 @@
+{
+  "name": "까미와 고양이 쓰다듬기",
+  "short_name": "까미 쓰다듬기",
+  "description": "우리집 까미와 인기 고양이들을 쓰다듬어 주세요! 한눈팔면 깨물어요!",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#1c1412",
+  "theme_color": "#1c1412",
+  "icons": [
+    {
+      "src": "favicon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

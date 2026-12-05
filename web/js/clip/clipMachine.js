@@ -1,81 +1,139 @@
-// 실사 영상 조각(clip) 게임의 순수 상태 머신.
+// 실사 영상 조각(clip) 게임의 순수 상태 머신(방/무릎 "흐름").
 // DOM / Date.now / setTimeout 없음: 시간은 tick(dtSec) 누적으로만 흐른다.
 // 이벤트와 프레임 입력을 받아 "효과(effects)"만 돌려주고, 실행은 플레이어/페이지가 맡는다.
+// 싫증·호감·기분은 core/moodModel.js, 클립 이름·대사·수치는 data/kkami.js 가 맡는다.
+import { KKAMI } from './data/kkami.js';
+import { createMoodModel } from './core/moodModel.js';
+import { levelForBp, levelProgress } from './core/bond.js';
 
-export const STATES = ['MENU', 'ROOM_IDLE', 'ROOM_CALL', 'ROOM_BALL', 'ROOM_CHURU', 'LAP_ENTER', 'LAP_PETTING', 'LAP_WATCH', 'LAP_BITE', 'LAP_EXIT'];
+export const STATES = ['MENU', 'ROOM_IDLE', 'ROOM_CALL', 'ROOM_BALL', 'ROOM_CHURU', 'LAP_ENTER', 'LAP_PETTING', 'LAP_WATCH', 'LAP_WARN', 'LAP_BITE', 'LAP_EXIT'];
+export const TUNING = KKAMI.tuning;
 
-export const TUNING = {
-  watchDelaySec: 10,      // 쓰다듬지 않고 이만큼 지나면 고양이가 쳐다본다
-  watchWindowSec: 6,      // 쳐다보는 동안 이 시간 안에 달래지 못하면 문다
-  careRate: 0.25,         // LAP_WATCH에서 stroking 1초당 달래기 진행량 (1이 되면 복귀)
-  petRate: 0.06,          // 쓰다듬기 1초당 호감도 증가
-  annoyRate: 0.5,         // 발 쓰다듬기 1초당 짜증 증가 (1이 되면 문다)
-  biteAffectionLoss: 0.1, // 물릴 때 호감도 감소
-  minAffection: 0,
-  biteMaxSec: 7.5,        // 폴백: lap_bite 클립(6.0s)+로드/크로스페이드보다 길게. clipEnded가 오지 않을 때만 이 시간 뒤 물기 종료
-};
+const LAP_STATES = ['LAP_PETTING', 'LAP_WATCH', 'LAP_WARN', 'LAP_BITE'];
+const LOST_FORGIVE_SEC = 0.25;   // 경고 중 이만큼 손을 떼거나 다른 곳을 만지면 용서
+const HAPPY_BP_EVERY_SEC = 5;    // 편안하게 쓰다듬은 시간이 이만큼 쌓일 때마다 BP +1
+const EVENT_INTENT = { call: 'CALL', ball: 'PLAY_BALL', churu: 'TREAT' };
+const EVENT_STATE = { call: 'ROOM_CALL', ball: 'ROOM_BALL', churu: 'ROOM_CHURU' };
 
-// 골골송 세기 변화율(초당): 쓰다듬는 동안 상승, 멈추면 감소.
-const PURR_RISE = 2.0;
-const PURR_DECAY = 1.0;
-// 발에서 손을 떼면 짜증 게이지가 이 배율로 빠진다 (annoyRate 대비).
-const ANNOY_DRAIN_MUL = 2;
-const INITIAL_AFFECTION = 0.2;
-const PET_ZONES = ['head', 'chin', 'belly'];
-const WATCH_SPEECH = '...냥? 왜 안 쓰다듬어 줘?';
-
-const play = (clip, loop) => ({ type: 'play', clip, loop });
 const fade = (ms) => ({ type: 'fade', ms });
-const clamp01 = (v) => Math.min(1, Math.max(0, v));
+const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
-export function createMachine() {
+export function createMachine(opts = {}) {
+  const data = opts.data || KKAMI;
+  const T = data.tuning;
+  const available = Array.isArray(opts.clips) ? new Set(opts.clips) : null;
+  const mood = createMoodModel(data);
+
   let state = 'MENU';
-  let affection = INITIAL_AFFECTION;
-  let purr = 0;
+  let bp = Math.max(0, num(opts.bp));
+  let nowSec = 0;       // tick으로 흐르는 머신 시계
   let idleSec = 0;      // LAP_PETTING에서 쓰다듬지 않은 누적 시간
   let watchSec = 0;     // LAP_WATCH 진입 후 경과 시간
   let care = 0;         // LAP_WATCH 달래기 진행량 0~1
   let biteSec = 0;      // LAP_BITE 진입 후 경과 시간
-  let annoyMeter = 0;
-  let annoyActive = false; // photo annoy를 내보낸 상태인가
+  let warnSec = 0;      // LAP_WARN 진입 후 경과 시간
+  let lostSec = 0;      // LAP_WARN 중 같은 곳을 만지지 않은 누적 시간
+  let warnZone = null;
+  let enterSec = 0;
+  let landed = false;
+  let exitSec = 0;
+  let happySec = 0;
+  const lineIdx = {};   // 대사 키별 순환 카운터(난수 없음)
 
-  const resetLapTimers = () => { idleSec = 0; watchSec = 0; care = 0; biteSec = 0; annoyMeter = 0; annoyActive = false; };
+  const resetLapTimers = () => { idleSec = 0; watchSec = 0; care = 0; biteSec = 0; warnSec = 0; lostSec = 0; warnZone = null; happySec = 0; };
 
-  // annoy 사진이 켜져 있으면 끄는 효과를 한 번만 돌려준다.
-  function clearAnnoy(effects) {
-    if (annoyActive) { annoyActive = false; effects.push({ type: 'photo', name: null }); }
+  // 의도 → 클립 이름. 대체 순서에서 사용할 수 있는 첫 이름(없으면 맨 앞 이름)
+  const chain = (intent) => data.intents[intent] || [];
+  const clipFor = (intent) => {
+    const names = chain(intent);
+    if (!available) return names[0];
+    return names.find((n) => available.has(n)) ?? names[0];
+  };
+  const hasPrimary = (intent) => !available || available.has(chain(intent)[0]);
+  const play = (intent, loop) => ({ type: 'play', clip: clipFor(intent), loop });
+
+  function say(key, moodName, priority) {
+    const lines = data.lines[key] || [''];
+    const i = lineIdx[key] || 0;
+    lineIdx[key] = i + 1;
+    return { type: 'speech', text: lines[i % lines.length], mood: moodName, priority };
+  }
+
+  // 큰 dt(느린 프레임, 테스트)도 모델이 0.1초 단위로 나눠 처리하게 한다. 신호는 모두 모은다.
+  function stepMood(dt, input) {
+    const signals = [];
+    let purr = 0;
+    let happy = false;
+    let remaining = Math.min(dt, 60);
+    let t = nowSec - remaining;
+    do {
+      const d = Math.min(0.1, remaining);
+      t += d;
+      remaining -= d;
+      const r = mood.step(d, input, t);
+      signals.push(...r.signals);
+      purr = r.purr;
+      happy = happy || r.happy;
+    } while (remaining > 1e-9);
+    return { signals, purr, happy };
+  }
+
+  function addBp(delta, reason, effects) {
+    const before = levelForBp(bp);
+    bp += delta;
+    effects.push({ type: 'bp', delta, reason });
+    const after = levelForBp(bp);
+    if (after > before) effects.push({ type: 'levelup', level: after }, say('levelup', 'happy', 2));
   }
 
   function enterPetting(ms, effects) {
     state = 'LAP_PETTING';
     resetLapTimers();
-    effects.push(fade(ms), play('lap_idle', true));
+    effects.push(fade(ms), play('IDLE_LAP', true));
   }
 
   function enterWatch(effects) {
     state = 'LAP_WATCH';
     watchSec = 0;
     care = 0;
-    effects.push(play('lap_watch', false), { type: 'haptic', kind: 'watch' }, { type: 'speech', text: WATCH_SPEECH });
+    effects.push(play('WATCH', false), { type: 'haptic', kind: 'watch' }, say('watch', 'sulk', 2));
+  }
+
+  function enterWarn(zone, effects) {
+    state = 'LAP_WARN';
+    warnSec = 0;
+    lostSec = 0;
+    warnZone = zone;
+    effects.push(play('WARN', false), { type: 'haptic', kind: 'watch' }, { type: 'sfx', name: 'watch_alert' }, say('warn', 'grumpy', 3));
   }
 
   function enterBite(effects) {
-    clearAnnoy(effects);
     state = 'LAP_BITE';
     biteSec = 0;
-    annoyMeter = 0;
-    affection = Math.max(TUNING.minAffection, affection - TUNING.biteAffectionLoss);
-    effects.push(play('lap_bite', false), { type: 'haptic', kind: 'bite' }, { type: 'sfx', name: 'bite_chomp' });
+    warnSec = 0;
+    mood.bitten(nowSec);
+    effects.push(play('BITE', false), { type: 'haptic', kind: 'bite' }, { type: 'sfx', name: 'bite_chomp' }, say('bite', 'grumpy', 3));
+  }
+
+  function forgive(effects) {
+    mood.forgive(warnZone);
+    state = 'LAP_PETTING';
+    resetLapTimers();
+    effects.push(fade(400), play('IDLE_LAP', true), say('forgive', 'happy', 2), { type: 'sfx', name: 'trill_select' });
+    addBp(T.forgiveBp, 'forgive', effects);
+  }
+
+  function enterRoom(effects) {
+    state = 'ROOM_IDLE';
+    effects.push(fade(400), play('IDLE_ROOM', true));
   }
 
   function handle(event) {
     const fx = [];
-    const inLap = state === 'LAP_PETTING' || state === 'LAP_WATCH' || state === 'LAP_BITE';
 
     if (event === 'back') {
-      clearAnnoy(fx);
       state = 'MENU';
-      purr = 0;
+      mood.reset();
       resetLapTimers();
       return fx;
     }
@@ -83,90 +141,124 @@ export function createMachine() {
       case 'start':
         if (state !== 'MENU') return fx;
         state = 'ROOM_IDLE';
-        fx.push(play('room_idle', true));
+        fx.push(play('IDLE_ROOM', true));
         return fx;
       case 'call':
       case 'ball':
       case 'churu': {
         if (state !== 'ROOM_IDLE') return fx;
-        const next = { call: 'ROOM_CALL', ball: 'ROOM_BALL', churu: 'ROOM_CHURU' }[event];
-        state = next;
-        fx.push(play('room_' + event, false));
+        state = EVENT_STATE[event];
+        fx.push(play(EVENT_INTENT[event], false), say(event, 'happy', 1));
         return fx;
       }
       case 'clipEnded':
         if (state === 'ROOM_CALL') {
-          // LAP_ENTER는 한 호출 안에서 지나가는 과도 상태
-          state = 'LAP_ENTER';
-          enterPetting(400, fx);
+          if (hasPrimary('ENTER_LAP')) {
+            state = 'LAP_ENTER';
+            enterSec = 0;
+            landed = false;
+            fx.push({ type: 'fx', name: 'jump_launch' }, play('ENTER_LAP', false));
+          } else {
+            state = 'LAP_ENTER'; // 점프 클립이 없으면 이 호출 안에서 바로 지나간다
+            enterPetting(400, fx);
+            addBp(1, 'arrive', fx);
+          }
+        } else if (state === 'LAP_ENTER') {
+          enterPetting(200, fx);
+          addBp(1, 'arrive', fx);
         } else if (state === 'ROOM_BALL' || state === 'ROOM_CHURU') {
           state = 'ROOM_IDLE';
-          fx.push(play('room_idle', true));
+          fx.push(play('IDLE_ROOM', true));
         } else if (state === 'LAP_BITE') {
           enterPetting(200, fx);
+        } else if (state === 'LAP_EXIT') {
+          enterRoom(fx);
         }
-        // LAP_WATCH의 clipEnded는 마지막 프레임에 머무르므로 무시
+        // LAP_WATCH / LAP_WARN의 clipEnded는 마지막 프레임에 머무르므로 무시
         return fx;
       case 'putDown':
-        if (!inLap) return fx;
-        clearAnnoy(fx);
-        purr = 0;
+        if (!LAP_STATES.includes(state)) return fx;
+        mood.reset();
         resetLapTimers();
-        state = 'ROOM_IDLE'; // LAP_EXIT는 한 호출 안에서 지나가는 과도 상태
-        fx.push(fade(400), play('room_idle', true));
+        if (hasPrimary('EXIT_LAP')) {
+          state = 'LAP_EXIT';
+          exitSec = 0;
+          fx.push(play('EXIT_LAP', false));
+        } else {
+          enterRoom(fx); // 내려가는 클립이 없으면 바로 거실로
+        }
         return fx;
       default:
         return fx;
     }
   }
 
-  function tick(dtSec, input) {
+  function tick(dtRaw, inputRaw) {
     const fx = [];
-    const stroking = !!(input && input.stroking);
-    const zone = input ? input.zone : null;
-    const petting = stroking && PET_ZONES.includes(zone);
+    const dt = Math.max(0, num(dtRaw));
+    nowSec += dt;
+    const inp = inputRaw || {};
+    const stroking = !!inp.stroking;
+    const zone = typeof inp.zone === 'string' ? inp.zone : null;
+    let purr = 0;
 
     if (state === 'LAP_PETTING') {
-      if (petting) {
-        affection = clamp01(affection + TUNING.petRate * dtSec);
-        purr = clamp01(purr + PURR_RISE * dtSec);
-      } else {
-        purr = clamp01(purr - PURR_DECAY * dtSec);
+      const r = stepMood(dt, { stroking, zone, speedClass: inp.speedClass, holdSec: inp.holdSec, circle: inp.circle });
+      purr = r.purr;
+      idleSec = stroking ? 0 : idleSec + dt;
+      if (r.happy) {
+        happySec += dt;
+        while (happySec >= HAPPY_BP_EVERY_SEC) { happySec -= HAPPY_BP_EVERY_SEC; addBp(1, 'happy', fx); }
       }
-      idleSec = stroking ? 0 : idleSec + dtSec;
-
-      if (stroking && zone === 'paw') {
-        if (!annoyActive) {
-          annoyActive = true;
-          fx.push({ type: 'photo', name: 'annoy' }, { type: 'haptic', kind: 'annoy' });
-        }
-        annoyMeter += TUNING.annoyRate * dtSec;
-        if (annoyMeter >= 1) enterBite(fx);
-      } else {
-        clearAnnoy(fx);
-        annoyMeter = Math.max(0, annoyMeter - TUNING.annoyRate * ANNOY_DRAIN_MUL * dtSec);
+      for (const s of r.signals) {
+        if (state !== 'LAP_PETTING') break;
+        if (s.type === 'warn') enterWarn(s.zone, fx);
+        else if (s.type === 'sigh') fx.push(say('sigh', 'sulk', 1));
+        else if (s.type === 'lock') fx.push(say('lock', 'sulk', 1));
       }
-
-      if (state === 'LAP_PETTING' && idleSec >= TUNING.watchDelaySec) enterWatch(fx);
+      if (state === 'LAP_PETTING' && idleSec >= T.watchDelaySec) enterWatch(fx);
+    } else if (state === 'LAP_WARN') {
+      const r = stepMood(dt, { stroking, zone, speedClass: inp.speedClass, holdSec: inp.holdSec, circle: inp.circle });
+      purr = r.purr;
+      warnSec += dt;
+      const same = stroking && zone === warnZone;
+      lostSec = same ? 0 : lostSec + dt;
+      if (lostSec >= LOST_FORGIVE_SEC) forgive(fx);
+      else if (same && warnSec >= mood.warnWindow()) enterBite(fx);
     } else if (state === 'LAP_WATCH') {
-      purr = clamp01(purr - PURR_DECAY * dtSec);
-      watchSec += dtSec;
-      if (stroking) care += TUNING.careRate * dtSec;
+      purr = stepMood(dt, null).purr;
+      watchSec += dt;
+      if (stroking) care += T.careRate * dt;
       if (care >= 1) enterPetting(200, fx);
-      else if (watchSec >= TUNING.watchWindowSec) enterBite(fx);
+      else if (watchSec >= T.watchWindowSec) enterBite(fx);
     } else if (state === 'LAP_BITE') {
-      purr = clamp01(purr - PURR_DECAY * dtSec);
-      biteSec += dtSec;
-      if (biteSec >= TUNING.biteMaxSec) enterPetting(200, fx);
-    } else {
-      purr = 0;
+      purr = stepMood(dt, null).purr;
+      biteSec += dt;
+      if (biteSec >= T.biteMaxSec) enterPetting(200, fx);
+    } else if (state === 'LAP_ENTER') {
+      purr = stepMood(dt, null).purr;
+      enterSec += dt;
+      if (!landed && enterSec >= T.landAtSec) {
+        landed = true;
+        fx.push({ type: 'fx', name: 'land' }, say('land', 'happy', 2), { type: 'sfx', name: 'meow_happy' });
+      }
+      if (enterSec >= T.enterMaxSec) {
+        enterPetting(200, fx);
+        addBp(1, 'arrive', fx);
+      }
+    } else if (state === 'LAP_EXIT') {
+      purr = stepMood(dt, null).purr;
+      exitSec += dt;
+      if (exitSec >= T.exitMaxSec) enterRoom(fx);
     }
     return { effects: fx, purr };
   }
 
   return {
     get state() { return state; },
-    get affection() { return affection; },
+    get affection() { return mood.joy; },
+    get bp() { return bp; },
+    get view() { return { ...mood.view, bp, level: levelForBp(bp), levelProgress: levelProgress(bp) }; },
     handle,
     tick,
   };

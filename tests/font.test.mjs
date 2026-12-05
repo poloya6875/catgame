@@ -33,3 +33,12 @@ test('말풍선은 터치를 가로채지 않고 글자 크기가 22px 이상이
   assert.match(rule, /pointer-events:\s*none/);
   assert.match(rule, /clamp\(22px,\s*6\.4vw,\s*30px\)/);
 });
+
+test('움직임 줄이기: 까칠 자막 떨림을 끄는 규칙은 기본 규칙보다 뒤에 있어야 적용된다', () => {
+  const base = html.indexOf('#speech[data-mood="grumpy"] { background');
+  assert.ok(base > 0, '기본 까칠 규칙 없음');
+  const reduced = [...html.matchAll(/@media \(prefers-reduced-motion: reduce\)\s*{([^}]*{[^}]*}\s*)+}/g)];
+  const off = reduced.find((m) => m[0].includes('#speech[data-mood="grumpy"]') && /animation:\s*none/.test(m[0]));
+  assert.ok(off, '움직임 줄이기 블록에 까칠 자막 규칙이 없다');
+  assert.ok(off.index > base, '움직임 줄이기 규칙이 기본 규칙보다 앞에 있어 덮어써진다');
+});

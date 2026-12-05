@@ -34,7 +34,6 @@
   @media (prefers-reduced-motion: reduce) {
     body.fx-launch #video-layer { transform: none; filter: none; opacity: 0.6; }
     body.fx-land #video-layer { animation: none; }
-    #speech[data-mood="grumpy"] { animation: none; }
   }
   #vfx-layer { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
   .heart {
@@ -102,6 +101,10 @@
   #speech[data-mood="sulk"] { background: #e8eafb; border-color: #8e96e8; color: #3a3f7a; }
   #speech[data-mood="grumpy"] { background: #ffe1dc; border-color: #ff6b5b; color: #7a1f14; animation: shake 0.3s linear 1; }
   @keyframes shake { 0%, 100% { margin-left: 0; } 25% { margin-left: -5px; } 75% { margin-left: 5px; } }
+  /* 기본 규칙(위)보다 뒤에 둬야 덮어써지지 않는다 */
+  @media (prefers-reduced-motion: reduce) {
+    #speech[data-mood="grumpy"] { animation: none; }
+  }
 
   /* 시작 화면 */
   #start-overlay {

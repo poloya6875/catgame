@@ -2,6 +2,10 @@
 // 효과 실행은 applyEffects() 하나로 모으고, 메인 루프는 입력을 읽어 machine.tick만 호출한다.
 import { createMachine } from './clipMachine.js';
 import { ClipPlayer } from './clipPlayer.js';
+import { createGesture } from './core/gesture.js';
+import { zoneAt, createZoneTracker } from './core/zones.js';
+import { createSave } from './save.js';
+import { createUi } from './ui.js';
 import { SoundEngine, Haptics } from '../audioHaptics.js';
 
 const $ = (id) => document.getElementById(id);
@@ -10,38 +14,41 @@ const startOverlay = $('start-overlay');
 const startBtn = $('start-btn');
 const startMsg = $('start-msg');
 const loadingLabel = $('loading-label');
-const speechEl = $('speech');
-const vfxLayer = $('vfx-layer');
-const photoEl = $('lap-photo');
-const bondFill = $('bond-fill');
 const soundBtn = $('sound-btn');
 const dockRoom = $('dock-room');
 const dockLap = $('dock-lap');
 
-const PRELOAD = ['room_idle', 'room_call', 'room_ball', 'room_churu', 'lap_idle', 'lap_watch', 'lap_bite'];
+const PRELOAD = ['room_idle', 'room_call', 'room_ball', 'room_churu', 'lap_idle', 'lap_watch', 'lap_bite', 'lap_enter', 'lap_exit'];
 const FIRST_CLIPS = ['room_idle'];
 const START_TIMEOUT_MS = 3000;  // 첫 영상 준비를 이 시간 이상 기다리지 않는다
-const STROKE_WINDOW_MS = 150;   // 마지막으로 움직인 지 이 시간 안이어야 "쓰다듬는 중"
 const HEART_EVERY_MS = 350;
-const SPEECH_MS = 3000;
+const SAVE_EVERY_MS = 10000;
 const MAX_DT = 0.1;
-const PET_ZONES = ['head', 'chin', 'belly'];
+const HOLD_AS_PRESS_SEC = 1;    // 이 시간 이상 정지해야 "꾹 누르기"로 친다(잠깐 멈춤은 천천히 쓰다듬기)
+const HEART_ZONES = ['head', 'chin', 'chest', 'belly'];
+const FORCED_Y = { head: 0.12, chin: 0.34, chest: 0.45, belly: 0.65, flank: 0.65, paw: 0.9 };
 const WATCH_HAPTIC_SFX = 'watch_alert';
-// 머신이 말풍선 텍스트를 주지 않는 장면의 짧은 대사
-const CLIP_LINES = {
-  room_call: '냐앙~ 지금 갈게!',
-  room_ball: '털실공이다냥!',
-  room_churu: '츄르다냥! 냠냠~',
-};
-const HAPTIC_LINES = { annoy: '거긴 싫다냥...', bite: '앙! 깨물었다냥!' };
 
-const machine = createMachine();
+function safeStorage() {
+  try { return window.localStorage; } catch (_) { return null; } // 사생활 보호 모드 등
+}
+const save = createSave(safeStorage());
+
 const player = new ClipPlayer($('video-layer'));
 const Snd = new SoundEngine();
+const ui = createUi({
+  stage, speech: $('speech'), ring: $('ring'), hand: $('hand'), level: $('level'), bondFill: $('bond-fill'),
+  videoLayer: $('video-layer'), vfxLayer: $('vfx-layer'),
+});
+const gesture = createGesture();
+const zoneTracker = createZoneTracker();
 
+let machine = createMachine({ bp: save.data.cats.kkami.bp });
 let playSeq = 0;           // play 효과를 보낼 때마다 증가 (첫 재생 실패 판정용)
 let lastPlay = null;
-let speechTimer = null;
+
+Snd.setEnabled(save.data.settings.sound);
+soundBtn.textContent = save.data.settings.sound ? '🔊' : '🔇';
 
 // ───────── 효과 실행 (유일한 실행 지점) ─────────
 function applyEffects(effects) {
@@ -57,34 +64,32 @@ function applyEffects(effects) {
         }
         playSeq++;
         lastPlay = player.play(e.clip, { loop: e.loop }).catch(() => 'error');
-        if (CLIP_LINES[e.clip]) showSpeech(CLIP_LINES[e.clip]);
         break;
       }
       case 'fade': break; // 플레이어가 항상 200ms 크로스페이드를 한다
-      case 'photo': setPhoto(e.name); break;
       case 'sfx': hasSfx = true; Snd.playSfx(e.name); break;
       case 'haptic':
         if (e.kind === 'watch') { hasWatchHaptic = true; Haptics.watchAlert(); }
-        else if (e.kind === 'annoy') { Haptics.annoyTick(); showSpeech(HAPTIC_LINES.annoy); }
-        else if (e.kind === 'bite') { Haptics.biteImpact(); showSpeech(HAPTIC_LINES.bite); }
+        else if (e.kind === 'annoy') Haptics.annoyTick();
+        else if (e.kind === 'bite') { Haptics.biteImpact(); save.update((d) => { d.cats.kkami.bites += 1; }); }
         break;
-      case 'speech': if (e.text) showSpeech(e.text); break;
+      case 'speech': if (e.text) ui.showCaption({ text: e.text, mood: e.mood, priority: e.priority }); break;
+      case 'fx':
+        if (e.name === 'jump_launch') { ui.fx('jump_launch'); Snd.playSfx('trill_select', 1.2); }
+        else if (e.name === 'land') {
+          ui.fx('land');
+          ui.burstHearts(5);
+          try { navigator.vibrate?.(30); } catch (_) { /* 진동 미지원 */ }
+        }
+        break;
+      case 'bp':
+        save.update((d) => { d.cats.kkami.bp = machine.bp; });
+        break;
+      case 'levelup': save.flush(); break;
       default: break;
     }
   }
   if (hasWatchHaptic && !hasSfx) Snd.playSfx(WATCH_HAPTIC_SFX);
-}
-
-function setPhoto(name) {
-  if (name === 'annoy') photoEl.classList.add('show');
-  else photoEl.classList.remove('show');
-}
-
-function showSpeech(text) {
-  speechEl.textContent = text;
-  speechEl.classList.add('show');
-  clearTimeout(speechTimer);
-  speechTimer = setTimeout(() => speechEl.classList.remove('show'), SPEECH_MS);
 }
 
 function sendEvent(name) { applyEffects(machine.handle(name)); }
@@ -101,10 +106,15 @@ async function startGame() {
   // 오디오는 게임 시작을 막지 않는다 (느리거나 실패해도 경고만).
   Snd.unlockAndLoad().catch((e) => console.warn('[clipGame] 오디오 준비 실패', e));
   // 첫 영상만 제한 시간(START_TIMEOUT_MS) 안에서 기다리고, 나머지는 백그라운드로 계속 받는다.
-  const firstReady = player.load().then(() => player.preload(FIRST_CLIPS)).catch((e) => console.warn('[clipGame] 영상 준비 실패', e));
+  const firstReady = player.load().then(() => {
+    // 조각 목록을 알면 머신이 없는 조각(옛 캐시의 clips.json)을 대체 클립으로 풀 수 있다. 아직 메뉴일 때만 교체한다.
+    if (machine.state === 'MENU' && player.clips) machine = createMachine({ clips: Object.keys(player.clips), bp: save.data.cats.kkami.bp });
+    return player.preload(FIRST_CLIPS);
+  }).catch((e) => console.warn('[clipGame] 영상 준비 실패', e));
   await Promise.race([firstReady, new Promise((resolve) => setTimeout(resolve, START_TIMEOUT_MS))]);
   player.preload(PRELOAD.filter((n) => !FIRST_CLIPS.includes(n))).catch(() => {});
   startOverlay.classList.add('hidden');
+  save.update((d) => { d.cats.kkami.plays += 1; d.cats.kkami.lastPlayed = Math.floor(Date.now() / 1000); });
   applyEffects(machine.handle('start'));
   const mySeq = playSeq;
   const first = lastPlay;
@@ -116,6 +126,7 @@ async function startGame() {
         loadingLabel.classList.remove('show');
         startMsg.textContent = '영상을 시작하지 못했어요. 다시 눌러 주세요 🐾';
         applyEffects(machine.handle('back'));
+        save.flush();
         startBtn.disabled = false;
         startBtn.textContent = '시작하기';
         startOverlay.classList.remove('hidden');
@@ -136,20 +147,20 @@ soundBtn.addEventListener('click', () => {
   const on = !Snd.enabled;
   Snd.setEnabled(on);
   soundBtn.textContent = on ? '🔊' : '🔇';
+  save.update((d) => { d.settings.sound = on; });
+  save.flush();
 });
 
 // ───────── 터치 입력 ─────────
-const pointer = { down: false, x: 0, y: 0, lastMove: -Infinity, id: null };
-let forced = null; // 디버그용 강제 입력 { zone }
+const pointer = { down: false, x: 0, y: 0, id: null };
+let forced = null; // 디버그용 강제 입력 { zone, speedClass }
 
 const inLap = () => machine.state.startsWith('LAP_');
+const nowSec = () => performance.now() / 1000;
 
-function zoneFromY(rel) {
-  // 새 lap 기준 영상(2026-12-02): 머리 y≈0.10~0.33, 앞발 0.43~0.53, 배 0.50~0.85, 뒷발 0.86~0.94
-  if (rel < 0.28) return 'head';
-  if (rel < 0.40) return 'chin';
-  if (rel < 0.84) return 'belly';
-  return 'paw';
+function pushSample(ev) {
+  const rect = stage.getBoundingClientRect();
+  if (rect.height > 0) gesture.push(nowSec(), (ev.clientX - rect.left) / rect.height, (ev.clientY - rect.top) / rect.height);
 }
 
 stage.addEventListener('pointerdown', (ev) => {
@@ -157,55 +168,56 @@ stage.addEventListener('pointerdown', (ev) => {
   pointer.down = true;
   pointer.id = ev.pointerId;
   pointer.x = ev.clientX; pointer.y = ev.clientY;
-  pointer.lastMove = performance.now();
+  gesture.reset();
+  pushSample(ev);
   try { stage.setPointerCapture(ev.pointerId); } catch (_) { /* 합성 이벤트 등 */ }
 });
 stage.addEventListener('pointermove', (ev) => {
   if (!pointer.down || ev.pointerId !== pointer.id) return;
   pointer.x = ev.clientX; pointer.y = ev.clientY;
-  pointer.lastMove = performance.now();
+  pushSample(ev);
 });
 const release = (ev) => {
   if (ev.pointerId !== pointer.id) return;
   pointer.down = false; pointer.id = null;
+  gesture.reset();
 };
 stage.addEventListener('pointerup', release);
 stage.addEventListener('pointercancel', release);
 
-// 이번 프레임의 {stroking, zone}과 하트를 띄울 위치
-function readInput(now) {
-  if (!inLap()) return { stroking: false, zone: null };
-  if (forced) return { stroking: true, zone: forced.zone };
+// 이번 프레임의 입력: 손가락이 닿아 있으면 쓰다듬는 중(꾹 누르기도 포함)
+function readInput() {
+  if (!inLap()) { zoneTracker.update(null); return { stroking: false, zone: null }; }
+  if (forced) return { stroking: true, zone: forced.zone, speedClass: forced.speedClass || 'slow', holdSec: 0, circle: false };
+  if (!pointer.down) { zoneTracker.update(null); return { stroking: false, zone: null }; }
   const rect = stage.getBoundingClientRect();
-  const stroking = pointer.down && now - pointer.lastMove < STROKE_WINDOW_MS;
-  const rel = rect.height > 0 ? (pointer.y - rect.top) / rect.height : 0;
-  const zone = pointer.down ? zoneFromY(Math.min(1, Math.max(0, rel))) : null;
-  return { stroking, zone };
+  const relX = rect.width > 0 ? (pointer.x - rect.left) / rect.width : 0.5;
+  const relY = rect.height > 0 ? (pointer.y - rect.top) / rect.height : 0.5;
+  const zone = zoneTracker.update(zoneAt(relX, relY));
+  const g = gesture.frame(nowSec());
+  const speedClass = g.speedClass === 'still' && g.holdSec < HOLD_AS_PRESS_SEC ? 'slow' : g.speedClass;
+  return { stroking: true, zone, speedClass, holdSec: g.holdSec, circle: g.circle };
+}
+
+// 손가락(또는 디버그 강제 입력)의 스테이지 안 좌표
+function fingerPos() {
+  const rect = stage.getBoundingClientRect();
+  if (forced) return { x: rect.width * 0.5, y: rect.height * (FORCED_Y[forced.zone] ?? 0.5), active: true };
+  return { x: pointer.x - rect.left, y: pointer.y - rect.top, active: pointer.down };
 }
 
 let lastHeart = -Infinity;
-function maybeSpawnHeart(now, input) {
-  if (machine.state !== 'LAP_PETTING' || !input.stroking || !PET_ZONES.includes(input.zone)) return;
+function maybeSpawnHeart(now, input, pos) {
+  if (machine.state !== 'LAP_PETTING' || !input.stroking || !HEART_ZONES.includes(input.zone) || input.speedClass === 'fast') return;
   if (now - lastHeart < HEART_EVERY_MS) return;
   lastHeart = now;
-  const rect = stage.getBoundingClientRect();
-  let x = pointer.x - rect.left;
-  let y = pointer.y - rect.top;
-  if (forced) { x = rect.width * 0.5; y = rect.height * ({ head: 0.12, chin: 0.3, belly: 0.55 }[forced.zone] ?? 0.5); }
-  const h = document.createElement('div');
-  h.className = 'heart';
-  h.textContent = '❤';
-  h.style.color = Math.random() < 0.5 ? '#ff6b81' : '#ff8fa3';
-  h.style.left = `${x + (Math.random() - 0.5) * 24}px`;
-  h.style.top = `${y}px`;
-  h.style.setProperty('--dx', `${(Math.random() - 0.5) * 50}px`);
-  h.addEventListener('animationend', () => h.remove());
-  vfxLayer.appendChild(h);
+  ui.heart(pos.x, pos.y);
 }
 
 // ───────── UI 갱신 ─────────
 let shownState = null;
 let shownBond = -1;
+let shownLevel = -1;
 function syncUi() {
   const st = machine.state;
   if (st !== shownState) {
@@ -218,7 +230,17 @@ function syncUi() {
     for (const b of dockRoom.querySelectorAll('button')) b.disabled = st !== 'ROOM_IDLE';
   }
   const bond = Math.round(machine.affection * 100);
-  if (bond !== shownBond) { shownBond = bond; bondFill.style.width = `${bond}%`; }
+  if (bond !== shownBond) { shownBond = bond; ui.setJoy(machine.affection); }
+  const level = machine.view.level;
+  if (level !== shownLevel) { shownLevel = level; ui.setLevel(level); }
+}
+
+const TOUCH_STATES = ['LAP_PETTING', 'LAP_WARN', 'LAP_WATCH', 'LAP_BITE'];
+function drawFinger(pos) {
+  const st = machine.state;
+  const show = pos.active && TOUCH_STATES.includes(st);
+  ui.setRing(machine.view, pos.x, pos.y, show && (st === 'LAP_PETTING' || st === 'LAP_WARN'));
+  ui.setHand(pos.x, pos.y, show, st === 'LAP_BITE');
 }
 
 // ───────── 메인 루프 ─────────
@@ -230,12 +252,16 @@ function frame(ts) {
   lastTs = ts;
   dt = Number.isFinite(dt) ? Math.min(MAX_DT, Math.max(0, dt)) : 0;
 
-  const input = readInput(performance.now());
+  const now = performance.now();
+  const input = readInput();
   const { effects, purr } = machine.tick(dt, input);
   applyEffects(effects);
   Snd.updatePurr(purr, dt);
   Haptics.tickPurr(purr, 1);
-  maybeSpawnHeart(performance.now(), input);
+  const pos = fingerPos();
+  maybeSpawnHeart(now, input, pos);
+  drawFinger(pos);
+  ui.update(now);
   syncUi();
 }
 function startLoop() {
@@ -248,8 +274,11 @@ function stopLoop() {
   rafId = 0;
 }
 
+const saveTimer = setInterval(() => save.flush(), SAVE_EVERY_MS);
+
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
+    save.flush();
     player.pause();
     Snd.stopPurr();
     try { Snd.ctx?.suspend()?.catch?.(() => {}); } catch (_) { /* 오디오 미준비 */ }
@@ -260,16 +289,19 @@ document.addEventListener('visibilitychange', () => {
     startLoop();
   }
 });
+window.addEventListener('pagehide', () => save.flush());
 
 // ───────── 스모크 테스트용 ─────────
 window.__clipDebug = {
-  getState: () => ({ state: machine.state, affection: machine.affection }),
+  getState: () => ({ state: machine.state, affection: machine.affection, bp: machine.bp, level: machine.view.level, mood: machine.view.mood }),
   send: (event) => sendEvent(event),
-  stroke: (zone, seconds) => new Promise((resolve) => {
-    forced = { zone };
+  stroke: (zone, seconds, opts = {}) => new Promise((resolve) => {
+    forced = { zone, speedClass: opts.speedClass };
     setTimeout(() => { forced = null; resolve(); }, Math.max(0, seconds) * 1000);
   }),
+  flushSave: () => save.flush(),
 };
 
 syncUi();
 startLoop();
+void saveTimer;

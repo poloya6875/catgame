@@ -8,6 +8,8 @@
     "room_churu": { "src": "kkami_room_play",  "start": 4.6,  "end": 9.8,  "cropX": 0.54, "loop": false },
     "lap_idle":   { "src": "kkami_lap_base",    "start": 2.0,  "end": 10.0, "cropX": 0.55, "loop": true },
     "lap_watch":  { "src": "kkami_lap_grumble", "start": 0.8,  "end": 4.0,  "cropX": 0.55, "loop": false },
-    "lap_bite":   { "src": "kkami_lap_grumble", "start": 4.0,  "end": 10.0, "cropX": 0.55, "loop": false }
+    "lap_bite":   { "src": "kkami_lap_grumble", "start": 4.0,  "end": 10.0, "cropX": 0.55, "loop": false },
+    "lap_enter":  { "src": "kkami_lap_jump",    "start": 4.0,  "end": 9.3,  "cropX": 0.55, "loop": false },
+    "lap_exit":   { "src": "kkami_lap_jump",    "start": 0.0,  "end": 3.6,  "cropX": 0.55, "loop": false }
   }
 }

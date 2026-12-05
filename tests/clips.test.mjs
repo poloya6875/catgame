@@ -9,12 +9,13 @@ import path from 'node:path';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = path.join(root, 'web', 'art', 'video');
 const cfg = JSON.parse(readFileSync(path.join(dir, 'clips.json'), 'utf8'));
-const NAMES = ['room_idle', 'room_call', 'room_ball', 'room_churu', 'lap_idle', 'lap_watch', 'lap_bite'];
+// 게임이 반드시 쓰는 조각. 그 밖의 조각은 clips.json이 정한다(새 영상은 데이터만 추가).
+const REQUIRED = ['room_idle', 'room_call', 'room_ball', 'room_churu', 'lap_idle', 'lap_watch', 'lap_bite', 'lap_enter', 'lap_exit'];
 
-test('clips.json 형식과 조각 7개', () => {
+test('clips.json 형식과 필수 조각 9개', () => {
   assert.equal(cfg.width, 540);
   assert.equal(cfg.height, 960);
-  assert.deepEqual(Object.keys(cfg.clips).sort(), [...NAMES].sort());
+  for (const n of REQUIRED) assert.ok(cfg.clips[n], `필수 조각 없음: ${n}`);
   for (const [n, c] of Object.entries(cfg.clips)) {
     assert.equal(typeof c.src, 'string', n);
     assert.ok(c.end > c.start && c.start >= 0, n);
